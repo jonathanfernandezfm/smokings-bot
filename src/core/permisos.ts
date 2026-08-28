@@ -7,7 +7,8 @@ function tieneAlgunRol(miembro: GuildMember, roles: readonly string[]): boolean 
   return roles.some((r) => miembro.roles.cache.has(r));
 }
 
-function esStaff(miembro: GuildMember): boolean {
+/** ¿Es oficial? Permiso de gestionar el servidor o uno de los roles de admin. */
+export function esStaff(miembro: GuildMember): boolean {
   return (
     miembro.permissions.has(PermissionFlagsBits.ManageGuild) ||
     tieneAlgunRol(miembro, config.rolesAdminIds)

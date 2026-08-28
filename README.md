@@ -87,6 +87,7 @@ automático con `DESPLEGAR_AL_ARRANCAR=false`.
 | `/plantillas` | Cualquiera | Lista las plantillas configuradas. |
 | `/mis-actividades` | Cualquiera | Tus actividades abiertas como líder. |
 | `/recargar-plantillas` | Gestionar servidor | Recarga `config/actividades.json` sin reiniciar el bot. |
+| `/reloj-utc activar|desactivar|estado` | Gestionar servidor | Convierte un canal de voz en un reloj UTC (`∎∳14:47 𝐔𝐓𝐂⌚`), bloqueado para que nadie entre. Ver [Reloj UTC](#reloj-utc). |
 
 `/split` y `/party` se ejecutan **dentro del hilo** de la actividad. Si solo
 lideras una actividad abierta, también funcionan desde cualquier canal.
@@ -145,6 +146,33 @@ Las dos listas son **ilimitadas**.
 Al completarse la party, el bot avisa al líder en el hilo con una sola línea.
 
 ---
+
+## Reloj UTC
+
+Un canal de voz que en vez de nombre lleva la hora:
+
+    ∎∳14:47 𝐔𝐓𝐂⌚
+
+Se activa sobre un canal de voz que ya exista:
+
+    /reloj-utc activar canal:#hora-utc
+    /reloj-utc estado
+    /reloj-utc desactivar
+
+Al activarlo, el bot le quita el permiso **Conectar** a `@everyone`: el canal
+se sigue viendo en la lista, pero nadie puede entrar. Necesita *Gestionar
+canales* y *Gestionar roles* sobre ese canal. Al desactivarlo le devuelve su
+nombre original; el bloqueo de conexión se queda puesto, quítalo tú si quieres.
+
+El canal elegido se guarda en `data/actividades.json`, así que el reloj
+sobrevive a los reinicios.
+
+> **Sobre la precisión.** Discord limita los cambios de nombre de un canal a
+> **2 cada 10 minutos**. El bot lo intenta cada minuto de todas formas: los
+> ticks que la API rechaza se descartan sin ruido (no se acumulan ni se
+> escriben tarde con la hora vieja) y el siguiente que pase corrige. En la
+> práctica la hora va unos minutos por detrás. Ningún bot puede hacerlo mejor
+> sin que Discord suba ese límite.
 
 ## Plantillas de actividad
 

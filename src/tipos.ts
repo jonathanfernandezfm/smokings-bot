@@ -134,7 +134,21 @@ export interface Actividad {
   cerradaTs?: number;
 }
 
+/** Canal de voz que muestra la hora UTC en su nombre. */
+export interface RelojUtc {
+  guildId: string;
+  /** Canal de voz cuyo nombre se reescribe cada minuto. */
+  canalId: string;
+  /** Nombre que tenía el canal antes, para devolvérselo al desactivarlo. */
+  nombreOriginal: string;
+  /** Quién lo activó y cuándo, para poder responder al /reloj-utc estado. */
+  activadoPor: string;
+  activadoTs: number;
+}
+
 export interface BaseDatos {
   version: number;
   actividades: Record<string, Actividad>;
+  /** Configuración del reloj UTC, si hay alguno activo. */
+  reloj?: RelojUtc;
 }

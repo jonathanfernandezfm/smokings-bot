@@ -6,6 +6,7 @@ import { comandosPorNombre } from './comandos/index.js';
 import { manejarComponente } from './manejadores/componentes.js';
 import { obtenerMensajePrincipal } from './core/publicar.js';
 import { desplegarComandos } from './despliegue.js';
+import { detenerReloj, iniciarReloj } from './core/reloj.js';
 
 const client = new Client({
   // Solo hace falta el intent básico: los roles del miembro vienen dentro de
@@ -19,6 +20,7 @@ client.once(Events.ClientReady, async (listo) => {
   console.log(`[bot] Canal de actividades: ${config.canalActividadesId}`);
 
   await limpiarHuerfanas(listo);
+  await iniciarReloj(listo);
 
   listo.user.setPresence({
     activities: [{ name: '/actividad · Albion Online' }],
@@ -87,6 +89,7 @@ client.on(Events.Error, (err) => console.error('[discord] Error del cliente:', e
 
 async function apagar(senal: string): Promise<void> {
   console.log(`[bot] ${senal} recibido, guardando y cerrando…`);
+  detenerReloj();
   await guardarYa();
   await client.destroy();
   process.exit(0);

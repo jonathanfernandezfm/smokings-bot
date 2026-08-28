@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
-import type { Actividad, BaseDatos } from './tipos.js';
+import type { Actividad, BaseDatos, RelojUtc } from './tipos.js';
 
-const VERSION = 2;
+const VERSION = 3;
 
 let db: BaseDatos = { version: VERSION, actividades: {} };
 let escrituraPendiente: NodeJS.Timeout | null = null;
@@ -17,6 +17,7 @@ function cargar(): void {
     db = {
       version: VERSION,
       actividades: migrar(parseado.actividades ?? {}, parseado.version ?? VERSION),
+      reloj: parseado.reloj,
     };
   } catch (err) {
     const e = err as NodeJS.ErrnoException;
@@ -38,14 +39,18 @@ function cargar(): void {
  * v1 → v2: FILL y COLA eran una sola lista con un cupo (`fillCupo`). Ahora son
  * dos listas sin límite. No hay forma de saber quién era desbordo de un puesto
  * lleno, así que todos los de `fill` se quedan como FILL y la cola nace vacía.
+ *
+ * v2 → v3: solo añade la clave `reloj` en la raíz. Las actividades no cambian.
  */
 function migrar(actividades: Record<string, Actividad>, version: number): Record<string, Actividad> {
   if (version >= VERSION) return actividades;
 
-  for (const a of Object.values(actividades)) {
-    a.fill ??= [];
-    a.cola ??= [];
-    delete (a as Partial<Actividad> & { fillCupo?: number }).fillCupo;
+  if (version < 2) {
+    for (const a of Object.values(actividades)) {
+      a.fill ??= [];
+      a.cola ??= [];
+      delete (a as Partial<Actividad> & { fillCupo?: number }).fillCupo;
+    }
   }
   console.log(`[almacen] Datos migrados de la versión ${version} a la ${VERSION}.`);
   return actividades;
@@ -122,6 +127,21 @@ export function borrarActividad(id: string): void {
 
 export function todas(): Actividad[] {
   return Object.values(db.actividades);
+}
+
+/** Configuración del reloj UTC activo, si lo hay. */
+export function obtenerReloj(): RelojUtc | undefined {
+  return db.reloj;
+}
+
+export function guardarReloj(reloj: RelojUtc): void {
+  db.reloj = reloj;
+  guardar();
+}
+
+export function borrarReloj(): void {
+  delete db.reloj;
+  guardar();
 }
 
 export function abiertasDe(usuarioId: string): Actividad[] {

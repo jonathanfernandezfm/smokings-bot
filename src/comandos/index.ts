@@ -1,6 +1,7 @@
 import type { Comando } from './tipos.js';
 import { comandoActividad } from './actividad.js';
 import { comandoSplit } from './split.js';
+import { comandoReloj } from './reloj.js';
 import {
   comandoApuntar,
   comandoMisActividades,
@@ -17,6 +18,7 @@ export const comandos: Comando[] = [
   comandoPlantillas,
   comandoMisActividades,
   comandoRecargar,
+  comandoReloj,
 ];
 
 export const comandosPorNombre = new Map(comandos.map((c) => [c.data.name, c]));

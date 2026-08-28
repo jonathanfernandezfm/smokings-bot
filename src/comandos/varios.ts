@@ -1,13 +1,13 @@
 import { MessageFlags, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
 import type { GuildMember } from 'discord.js';
 import type { Comando } from './tipos.js';
-import { cargarTipos, listarTipos, plazasTotales } from '../tiposActividad.js';
+import { TIPO_CUSTOM_ID, cargarTipos, listarTipos, plazasTotales } from '../tiposActividad.js';
 import { renderResumen } from '../core/render.js';
 import { unirse, salir } from '../core/actividad.js';
 import { avisarPartyLlena, ofrecerHueco, refrescar } from '../core/publicar.js';
-import { MSG_SIN_PERMISO_GESTIONAR, puedeGestionar } from '../core/permisos.js';
+import { msgSinPermisoGestionar, puedeGestionar } from '../core/permisos.js';
 import { resolverActividad, responderSinActividad } from '../core/resolver.js';
-import { abiertasDe, purgarAntiguas, todas } from '../almacen.js';
+import { abiertasDe, todas } from '../almacen.js';
 
 export const comandoParty: Comando = {
   data: new SlashCommandBuilder()
@@ -74,7 +74,11 @@ export const comandoApuntar: Comando = {
 
     const miembro = interaccion.member as GuildMember | null;
     if (!miembro || !puedeGestionar(miembro, actividad)) {
-      await interaccion.reply({ content: MSG_SIN_PERMISO_GESTIONAR, flags: MessageFlags.Ephemeral });
+      await interaccion.reply({
+        content: msgSinPermisoGestionar(actividad),
+        allowedMentions: { parse: [] },
+        flags: MessageFlags.Ephemeral,
+      });
       return;
     }
 
@@ -119,10 +123,12 @@ export const comandoPlantillas: Comando = {
 
   async ejecutar(interaccion) {
     const lineas = listarTipos().map((t) => {
-      const puestos = t.puestos
-        .map((p) => `${p.cupo}× ${p.nombre}`)
-        .join(', ');
-      return `${t.emoji} **${t.nombre}** \`${t.id}\` — ${plazasTotales(t)} plazas\n> ${puestos}`;
+      const cabecera = `${t.emoji} **${t.nombre}** \`${t.id}\``;
+      if (t.id === TIPO_CUSTOM_ID) {
+        return `${cabecera} — las plazas las pones tú\n> Al lanzarla se abre un formulario con el título, las plazas y los datos.`;
+      }
+      const puestos = t.puestos.map((p) => `${p.cupo}× ${p.nombre}`).join(', ');
+      return `${cabecera} — ${plazasTotales(t)} plazas\n> ${puestos}`;
     });
     await interaccion.reply({
       content: `📋 **Plantillas disponibles** (${lineas.length})\n\n${lineas.join('\n')}`.slice(0, 2000),
@@ -141,11 +147,8 @@ export const comandoRecargar: Comando = {
   async ejecutar(interaccion) {
     try {
       const tipos = cargarTipos(true);
-      const purgadas = purgarAntiguas();
       await interaccion.reply({
-        content:
-          `♻️ Plantillas recargadas: **${tipos.size}** (${[...tipos.keys()].join(', ')}).\n` +
-          (purgadas > 0 ? `🧹 ${purgadas} actividad(es) antiguas purgadas del almacén.` : ''),
+        content: `♻️ Plantillas recargadas: **${tipos.size}** (${[...tipos.keys()].join(', ')}).`,
         flags: MessageFlags.Ephemeral,
       });
     } catch (err) {

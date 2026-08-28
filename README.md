@@ -14,12 +14,12 @@ Todo el texto de cara al usuario está **en español** y reproduce el formato
 | Antes (a mano)                                   | Ahora                                            |
 |--------------------------------------------------|--------------------------------------------------|
 | Copiar y pegar la plantilla                      | `/actividad tipo:Grupales 7.3`                   |
-| Crear el hilo                                    | Automático, con el panel de apuntes dentro       |
+| Crear el hilo                                    | Automático, con el panel de gestión dentro       |
 | Leer "x dps / x heal" y editar el mensaje        | La gente se apunta sola con un desplegable       |
 | Avisar de que falta gente                        | Botón **🔔 Repingear** (dice qué puestos faltan) |
 | Pingear a `@INVITADO` cuando no llega la guild   | Botón **📣 Pingear invitados**                    |
 | Vigilar cuándo se llena la party                 | El bot te menciona en el hilo al completarse     |
-| Buscar quién entra cuando alguien se cae         | Se ofrece el hueco a FILL y, si no, a la COLA    |
+| Buscar quién entra cuando alguien se cae         | Se ofrece el hueco al primero de la COLA         |
 | Calcular el reparto a mano                       | `/split 30kk 7` → queda registrado en el mensaje |
 
 ---
@@ -80,7 +80,7 @@ automático con `DESPLEGAR_AL_ARRANCAR=false`.
 
 | Comando | Quién | Qué hace |
 |---------|-------|----------|
-| `/actividad tipo:… [hora] [lugar] [build] [montura] [info] [titulo] [invitados]` | Líderes | Publica la actividad, abre el hilo y deja dentro el panel para apuntarse. |
+| `/actividad tipo:… [hora] [lugar] [build] [montura] [info] [titulo] [invitados]` | Líderes | Publica la actividad con el desplegable para apuntarse y abre el hilo con el panel de gestión. |
 | `/split cantidad:30kk [personas] [nota]` | Líder de la actividad | Registra un loot split. Si omites `personas`, usa los titulares de la party. Acepta `30000000`, `30.000.000`, `30kk`, `30m`, `1.5b`, `250k`. |
 | `/party [publico]` | Cualquiera | Muestra la composición actual. |
 | `/apuntar usuario puesto` | Líder | Apunta, mueve o saca a alguien a mano. `puesto` admite también `fill` y `salir`. |
@@ -98,7 +98,10 @@ lideras una actividad abierta, también funcionan desde cualquier canal.
 ### El líder
 
 `/actividad tipo:Azu/Dor Pelea hora:AHORA UTC` publica el mensaje de siempre y
-abre el hilo. Bajo el mensaje aparecen los botones de gestión:
+abre el hilo. Los botones de gestión viven **dentro del hilo** (en el mensaje
+fijado), para no ensuciar la lista de actividades del canal. Solo el líder de la
+actividad —o un oficial— puede usarlos; al resto les sale un aviso y no pasa
+nada:
 
 - **🔔 Repingear** — vuelve a avisar diciendo exactamente qué falta
   (*"Faltan: 2× 🗡️ DPS · 1× ☄️ HEALER"*). Tiene cooldown anti-spam.
@@ -107,27 +110,33 @@ abre el hilo. Bajo el mensaje aparecen los botones de gestión:
 - **✏️ Editar datos** — hora, lugar, build, montura e info.
 - **📝 Editar texto** — título y descripción.
 - **💰 Loot split** — registra un reparto sin salir del mensaje.
-- **🧑‍🤝‍🧑 Gestionar party** — asigna o saca a alguien a mano.
+- **🧑‍🤝‍🧑 Gestionar party** — coloca a quien espera en FILL o COLA, **mueve** a
+  alguien de la party a otro puesto, asigna a cualquier miembro del servidor o
+  saca a alguien.
 - **▶️ Iniciar** — marca la actividad en curso y menciona a toda la party.
-- **✅ Finalizar / ❌ Cancelar** — cierra, publica el embed de resumen (en el hilo
-  y en el canal de historial) y archiva el hilo.
+- **✅ Finalizar / ❌ Cancelar** — publica el embed de resumen en el canal de
+  historial y **borra el mensaje de la actividad y su hilo**, para que en el
+  canal solo queden las actividades vivas. Sin `CANAL_HISTORIAL_ID` (o con
+  `BORRAR_AL_CERRAR=false`) no se borra nada: el mensaje se queda marcado como
+  cerrado y el hilo se archiva.
 
 ### La gente
 
-Dentro del hilo hay un panel fijado con un desplegable de puestos:
+En el propio mensaje de la actividad hay un desplegable de puestos:
 
 - Elegir puesto **apunta o cambia** de puesto; nunca sales duplicado.
 - Si el puesto está **completo**, entras en la **⏳ COLA de ese puesto** y el bot
   te avisa en cuanto se libere.
 - Si te da igual el rol, elige **🔁 FILL**: puedes hacerlo en cualquier momento,
   esté la party llena o no, y es el líder quien te coloca desde **Gestionar party**.
-- **❌ Salirme** te borra. La composición está en el mensaje de arriba, y el bot
-  lo reescribe solo en cada cambio: el panel no repite nada.
+- **❌ Salirme** te borra. La composición está en ese mismo mensaje, que el bot
+  reescribe en cada cambio: no hay que refrescar nada.
+- **🧵 Ir al hilo** lleva a los avisos y a la gestión.
 
-Cuando alguien se cae, el bot ofrece el hueco primero a quien esté en **FILL**
-(dijeron que juegan cualquier rol) y, si no hay nadie, al primero de la **COLA**.
-Se ofrece con dos botones: **✅ Ocupar el hueco** o **⏭️ Paso, que entre otro**
-(te manda al final de tu lista y se lo ofrece al siguiente).
+Cuando alguien se cae, el bot avisa **solo al primero de la COLA de ese puesto**;
+a quien esté en FILL no se le avisa (para eso está el líder, que le coloca donde
+haga falta). Se ofrece con dos botones: **✅ Ocupar el hueco** o **⏭️ Paso, que
+entre otro** (te manda al final de la cola y se lo ofrece al siguiente).
 
 Ni FILL ni COLA cuentan como plaza cubierta: no llenan la party, no se les
 pingea al iniciar y no entran en el nº de personas sugerido del loot split.
@@ -180,6 +189,21 @@ Detalles útiles:
 
 Tras editar el fichero, ejecuta `/recargar-plantillas` — no hace falta reiniciar.
 
+### Actividad personalizada (`custom`)
+
+Además de las plantillas del fichero siempre está disponible **✏️ Personalizada**
+(`/actividad tipo:custom`), para lo que no toca repetir nunca. No lleva nada
+preparado: al lanzarla se abre un formulario donde el líder pone
+
+- **Título** — lo que sea (`GANKEO NOCTURNO`).
+- **Plazas** — un número suelto (`20` → 20 plazas sin rol) o una lista
+  (`1 CALLER, 2 HEALER, 7 DPS`, también vale `HEALER x2` o solo `SCOUT`).
+- **Hora**, **Lugar** e **Info** — opcionales.
+
+A partir de ahí funciona igual que cualquier otra: desplegable para apuntarse,
+FILL, COLA, splits e historial. El id `custom` está reservado: el fichero de
+plantillas no puede usarlo.
+
 Para ver cómo queda una plantilla sin tocar Discord:
 
 ```bash
@@ -220,7 +244,9 @@ src/
 
 El estado se guarda en `data/actividades.json` (escritura atómica), así que el
 bot sobrevive a reinicios. Al arrancar descarta las actividades cuyo mensaje ya
-no exista, y purga las cerradas hace más de 14 días.
+no exista. Las cerradas se borran en el momento (su resumen queda en el canal de
+historial), así que el fichero solo tiene actividades vivas: no hay purgas por
+antigüedad ni caducidad para las que llevan días abiertas.
 
 ---
 

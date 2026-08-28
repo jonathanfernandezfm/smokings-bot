@@ -151,6 +151,16 @@ function lineaEstado(a: Actividad): string {
   );
 }
 
+/** ¿Sigue admitiendo gente? Decide si se pinta la ayuda del desplegable. */
+function esAbierta(a: Actividad): boolean {
+  return a.estado !== 'finalizada' && a.estado !== 'cancelada';
+}
+
+/** Pie de ayuda del desplegable, justo encima de la línea de estado. */
+const PISTA_APUNTARSE =
+  '-# 🎯 Apúntate con el desplegable de abajo. Si tu puesto está completo entras en la **⏳ COLA**; ' +
+  'si te da igual el rol, elige **🔁 FILL** y el líder te coloca.';
+
 /** Mensaje principal de la actividad. */
 export function renderMensajePrincipal(a: Actividad): string {
   const lineas: string[] = [`## ${cabecera(a)}`];
@@ -180,6 +190,8 @@ export function renderMensajePrincipal(a: Actividad): string {
   const splits = bloqueSplits(a);
   if (splits.length > 0) lineas.push('', ...splits);
 
+  if (esAbierta(a)) lineas.push('', PISTA_APUNTARSE);
+
   lineas.push('', lineaEstado(a));
 
   return recortarMensaje(lineas.join('\n'));
@@ -201,16 +213,16 @@ function recortarMensaje(texto: string): string {
 }
 
 /**
- * Texto del panel de apuntarse del hilo. Va justo debajo del mensaje
- * principal, así que no repite ni la composición ni el pie de estado.
+ * Texto del panel de gestión del hilo. La gente se apunta desde el mensaje
+ * principal; aquí solo manda el líder, así que el texto lo deja claro.
  */
 export function renderPanel(a: Actividad): string {
   if (a.estado === 'finalizada' || a.estado === 'cancelada') {
     return `-# ${ETIQUETAS_ESTADO[a.estado]} · ya no se admiten apuntes.`;
   }
   return [
-    'Elige tu puesto abajo. Si está completo entras en la **⏳ COLA** de ese puesto y te aviso en cuanto se libere.',
-    '-# ¿Te da igual el rol? Elige **🔁 FILL** y el líder te coloca donde haga falta.',
+    `🛠️ **Panel de la actividad** — solo <@${a.liderId}> puede usar estos botones.`,
+    '-# La gente se apunta con el desplegable del mensaje de la actividad.',
   ].join('\n');
 }
 
@@ -243,12 +255,13 @@ export function renderResumen(a: Actividad): string {
  * Embed compacto de cierre: se publica en el hilo y en el canal de historial.
  * Etiqueta a quien participó y omite los puestos que quedaron vacíos.
  */
-export function embedResumen(a: Actividad, motivo?: string): EmbedBuilder {
+export function embedResumen(a: Actividad, motivo?: string, conEnlace = true): EmbedBuilder {
   const embed = new EmbedBuilder()
     .setColor(COLOR_ESTADO[a.estado])
     .setTitle(`${ICONO_ESTADO[a.estado]} ${tituloLimpio(a.titulo)}`.slice(0, 256));
 
-  const url = enlaceMensaje(a);
+  // Al cerrar se borra el mensaje de la actividad: el enlace moriría con él.
+  const url = conEnlace ? enlaceMensaje(a) : undefined;
   if (url) embed.setURL(url);
 
   const cuerpo: string[] = [];

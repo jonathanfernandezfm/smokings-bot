@@ -18,7 +18,7 @@ import {
   refrescarEstado,
   siguienteParaHueco,
 } from './actividad.js';
-import { filasMensajePrincipal, filasPanel, filaReclamar } from './componentes.js';
+import { filasAdmin, filasApuntarse, filaReclamar } from './componentes.js';
 import { embedResumen, renderMensajePrincipal, renderPanel } from './render.js';
 import { nombreHilo, tituloLimpio } from '../util/estilo.js';
 
@@ -101,9 +101,11 @@ export async function publicarActividad(client: Client, a: Actividad): Promise<A
   });
   a.hiloId = hilo.id;
 
+  // El hilo se queda la gestión (solo la usa el líder) y el mensaje principal
+  // el desplegable de apuntarse, que es lo que mira todo el mundo.
   const panel = await hilo.send({
     content: renderPanel(a),
-    components: filasPanel(a),
+    components: filasAdmin(a),
     allowedMentions: SIN_PING,
   });
   a.mensajePanelId = panel.id;
@@ -112,7 +114,7 @@ export async function publicarActividad(client: Client, a: Actividad): Promise<A
   // Ahora que existe el hilo, el mensaje principal puede enlazarlo.
   await mensaje.edit({
     content: renderMensajePrincipal(a),
-    components: filasMensajePrincipal(a),
+    components: filasApuntarse(a),
     allowedMentions: SIN_PING,
   });
 
@@ -137,7 +139,7 @@ export async function refrescar(client: Client, a: Actividad): Promise<void> {
 
   await mensaje.edit({
     content: renderMensajePrincipal(a),
-    components: filasMensajePrincipal(a),
+    components: filasApuntarse(a),
     allowedMentions: SIN_PING,
   });
 
@@ -148,7 +150,7 @@ export async function refrescar(client: Client, a: Actividad): Promise<void> {
     const panel = await hilo.messages.fetch(a.mensajePanelId);
     await panel.edit({
       content: renderPanel(a),
-      components: filasPanel(a),
+      components: filasAdmin(a),
       allowedMentions: SIN_PING,
     });
   } catch (err) {
@@ -157,7 +159,7 @@ export async function refrescar(client: Client, a: Actividad): Promise<void> {
     await desarchivar(hilo);
     const nuevo = await hilo.send({
       content: renderPanel(a),
-      components: filasPanel(a),
+      components: filasAdmin(a),
       allowedMentions: SIN_PING,
     });
     a.mensajePanelId = nuevo.id;
@@ -194,22 +196,20 @@ export async function avisarPartyLlena(client: Client, a: Actividad): Promise<vo
 }
 
 /**
- * Al quedar un hueco libre, se ofrece primero a FILL (juegan cualquier rol) y,
- * si no hay nadie, al primero de la COLA. No promociona automáticamente: la
- * persona confirma con un botón.
+ * Al quedar un hueco libre se avisa al primero de la COLA de ese puesto. FILL
+ * no se toca: esa gente la coloca el líder a mano. No promociona
+ * automáticamente: la persona confirma con un botón.
  */
 export async function ofrecerHueco(client: Client, a: Actividad, puestoId: string): Promise<void> {
   if (!esActiva(a)) return;
-  const siguiente = siguienteParaHueco(a);
-  if (!siguiente) return;
+  const candidato = siguienteParaHueco(a, puestoId);
+  if (!candidato) return;
   const p = a.puestos.find((x) => x.id === puestoId);
   if (!p || p.ocupantes.length >= p.cupo) return;
 
-  const { usuarioId: candidato, origen } = siguiente;
-  const porque = origen === 'fill' ? 'estás en FILL' : 'eres el siguiente de la COLA';
-
   await enviarAlHilo(client, a, {
-    content: `🔁 <@${candidato}> se ha liberado **${p.emoji} ${p.nombre}** y ${porque}.`,
+    content:
+      `⏳ <@${candidato}> se ha liberado **${p.emoji} ${p.nombre}** y eres el siguiente de la COLA.`,
     components: filaReclamar(a, puestoId),
     allowedMentions: { users: [candidato] },
   });
@@ -227,7 +227,35 @@ export async function ofrecerHueco(client: Client, a: Actividad, puestoId: strin
   }
 }
 
-/** Cierra la actividad (finalizada o cancelada) y ordena el hilo. */
+/**
+ * Publica el resumen en el canal de historial. Devuelve si se pudo publicar:
+ * es la copia que sobrevive al borrado, así que sin ella no borramos nada.
+ */
+async function publicarEnHistorial(
+  client: Client,
+  a: Actividad,
+  motivo: string | undefined,
+  conEnlace: boolean,
+): Promise<boolean> {
+  if (!config.canalHistorialId) return false;
+  try {
+    const canal = await client.channels.fetch(config.canalHistorialId);
+    if (!canal?.isTextBased() || !('send' in canal)) return false;
+    await canal.send({ embeds: [embedResumen(a, motivo, conEnlace)], allowedMentions: SIN_PING });
+    return true;
+  } catch (err) {
+    console.error('[publicar] No he podido escribir en el canal de historial:', err);
+    return false;
+  }
+}
+
+/**
+ * Cierra la actividad (finalizada o cancelada). Por defecto borra el mensaje
+ * del canal —y con él su hilo— para que la lista de actividades solo tenga las
+ * vivas; el resumen queda en el canal de historial. Si no hay historial donde
+ * dejarlo (o BORRAR_AL_CERRAR está apagado), el mensaje se queda en su sitio
+ * marcado como cerrado.
+ */
 export async function cerrarActividad(
   client: Client,
   a: Actividad,
@@ -238,7 +266,26 @@ export async function cerrarActividad(
   a.cerradaTs = Date.now();
   guardarActividad(a);
 
+  const quiereBorrar = config.borrarAlCerrar;
+  const enHistorial = await publicarEnHistorial(client, a, motivo, !quiereBorrar);
+
+  if (quiereBorrar && !enHistorial) {
+    console.warn(
+      `[publicar] Actividad ${a.id}: no he podido dejar el resumen en el historial ` +
+        '(¿falta CANAL_HISTORIAL_ID?), así que no borro el mensaje.',
+    );
+  }
+
   const mensaje = await obtenerMensajePrincipal(client, a);
+
+  if (quiereBorrar && enHistorial) {
+    // Borrar el mensaje se lleva por delante su hilo: no hace falta archivarlo
+    // ni limpiar el panel.
+    if (mensaje) await mensaje.delete().catch(() => undefined);
+    borrarActividad(a.id);
+    return;
+  }
+
   if (mensaje) {
     await mensaje.edit({
       content: renderMensajePrincipal(a),
@@ -247,34 +294,22 @@ export async function cerrarActividad(
     });
   }
 
-  // Un único embed compacto, reutilizado en el hilo y en el historial.
-  const embed = embedResumen(a, motivo);
-
   const hilo = await obtenerHilo(client, a);
-  if (hilo) {
-    await desarchivar(hilo);
-    await hilo.send({ embeds: [embed], allowedMentions: SIN_PING }).catch(() => undefined);
+  if (!hilo) return;
 
-    if (a.mensajePanelId) {
-      await hilo.messages
-        .fetch(a.mensajePanelId)
-        .then((p) => p.edit({ content: renderPanel(a), components: [] }))
-        .catch(() => undefined);
-    }
+  await desarchivar(hilo);
+  await hilo
+    .send({ embeds: [embedResumen(a, motivo)], allowedMentions: SIN_PING })
+    .catch(() => undefined);
 
-    if (config.archivarAlCerrar && hilo.manageable) {
-      await hilo.setArchived(true, `Actividad ${estado}`).catch(() => undefined);
-    }
+  if (a.mensajePanelId) {
+    await hilo.messages
+      .fetch(a.mensajePanelId)
+      .then((p) => p.edit({ content: renderPanel(a), components: [] }))
+      .catch(() => undefined);
   }
 
-  if (config.canalHistorialId) {
-    try {
-      const canal = await client.channels.fetch(config.canalHistorialId);
-      if (canal?.isTextBased() && 'send' in canal) {
-        await canal.send({ embeds: [embed], allowedMentions: SIN_PING });
-      }
-    } catch {
-      /* el historial es opcional */
-    }
+  if (config.archivarAlCerrar && hilo.manageable) {
+    await hilo.setArchived(true, `Actividad ${estado}`).catch(() => undefined);
   }
 }

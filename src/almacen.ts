@@ -129,21 +129,3 @@ export function abiertasDe(usuarioId: string): Actividad[] {
     (a) => a.liderId === usuarioId && ['abierta', 'llena', 'en_curso'].includes(a.estado),
   );
 }
-
-/**
- * Elimina actividades cerradas hace más de `dias` días para que el fichero
- * no crezca sin límite.
- */
-export function purgarAntiguas(dias = 14): number {
-  const limite = Date.now() - dias * 24 * 60 * 60 * 1000;
-  let n = 0;
-  for (const a of todas()) {
-    const cerrada = a.estado === 'finalizada' || a.estado === 'cancelada';
-    if (cerrada && (a.cerradaTs ?? a.creadaTs) < limite) {
-      delete db.actividades[a.id];
-      n++;
-    }
-  }
-  if (n > 0) guardar();
-  return n;
-}

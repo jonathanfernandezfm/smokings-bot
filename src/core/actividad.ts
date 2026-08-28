@@ -201,7 +201,10 @@ export function unirse(a: Actividad, usuarioId: string, puestoId: string): Resul
     const anterior = quitar(a, usuarioId);
     a.cola.push({ usuarioId, puestoId: p.id, ts: Date.now() });
     anotarMovimiento(a, `<@${usuarioId}> entró en COLA para ${p.nombre}`);
-    return { ok: true, tipo: 'cola', puesto: p, posicion: a.cola.length, anterior };
+    // La posición es dentro de la cola de ESE puesto: es la que decide quién
+    // recibe el aviso cuando se libere.
+    const posicion = a.cola.filter((e) => e.puestoId === p.id).length;
+    return { ok: true, tipo: 'cola', puesto: p, posicion, anterior };
   }
 
   const anterior = quitar(a, usuarioId);
@@ -224,16 +227,17 @@ export function salir(a: Actividad, usuarioId: string): { ok: boolean; origen?: 
 }
 
 /**
- * A quién se le ofrece un hueco que acaba de quedar libre: primero a FILL
- * (dijeron que juegan cualquier rol), y si no hay nadie, a la COLA.
+ * A quién se le ofrece un hueco que acaba de quedar libre: al primero de la
+ * COLA **de ese puesto**. FILL no recibe avisos: quien está ahí dijo que juega
+ * cualquier rol, así que lo coloca el líder desde "Gestionar party".
  */
-export function siguienteParaHueco(
-  a: Actividad,
-): { usuarioId: string; origen: 'fill' | 'cola' } | undefined {
-  const deFill = a.fill[0];
-  if (deFill) return { usuarioId: deFill, origen: 'fill' };
-  const deCola = a.cola[0];
-  return deCola ? { usuarioId: deCola.usuarioId, origen: 'cola' } : undefined;
+export function siguienteParaHueco(a: Actividad, puestoId: string): string | undefined {
+  return a.cola.find((e) => e.puestoId === puestoId)?.usuarioId;
+}
+
+/** ¿Está este usuario en la cola de este puesto concreto? */
+export function estaEnColaDe(a: Actividad, usuarioId: string, puestoId: string): boolean {
+  return a.cola.some((e) => e.usuarioId === usuarioId && e.puestoId === puestoId);
 }
 
 /** Manda al usuario al final de su lista (FILL o COLA) y devuelve si estaba en alguna. */

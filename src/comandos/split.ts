@@ -4,7 +4,7 @@ import type { Comando } from './tipos.js';
 import type { Actividad } from '../tipos.js';
 import { registrarSplit, titulares, totalSplits } from '../core/actividad.js';
 import { refrescar } from '../core/publicar.js';
-import { MSG_SIN_PERMISO_GESTIONAR, puedeGestionar } from '../core/permisos.js';
+import { msgSinPermisoGestionar, puedeGestionar } from '../core/permisos.js';
 import { resolverActividad, responderSinActividad } from '../core/resolver.js';
 import { formatear, parsearCantidad } from '../util/cantidades.js';
 import { config } from '../config.js';
@@ -74,7 +74,8 @@ export const comandoSplit: Comando = {
     const miembro = interaccion.member as GuildMember | null;
     if (!miembro || !puedeGestionar(miembro, actividad)) {
       await interaccion.reply({
-        content: MSG_SIN_PERMISO_GESTIONAR,
+        content: msgSinPermisoGestionar(actividad),
+        allowedMentions: { parse: [] },
         flags: MessageFlags.Ephemeral,
       });
       return;

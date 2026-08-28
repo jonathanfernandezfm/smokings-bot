@@ -1,7 +1,7 @@
 import { Client, Events, GatewayIntentBits, MessageFlags, Partials } from 'discord.js';
 import { config } from './config.js';
 import { cargarTipos } from './tiposActividad.js';
-import { borrarActividad, guardarYa, iniciarAlmacen, purgarAntiguas, todas } from './almacen.js';
+import { borrarActividad, guardarYa, iniciarAlmacen, todas } from './almacen.js';
 import { comandosPorNombre } from './comandos/index.js';
 import { manejarComponente } from './manejadores/componentes.js';
 import { obtenerMensajePrincipal } from './core/publicar.js';
@@ -17,9 +17,6 @@ const client = new Client({
 client.once(Events.ClientReady, async (listo) => {
   console.log(`[bot] Conectado como ${listo.user.tag}`);
   console.log(`[bot] Canal de actividades: ${config.canalActividadesId}`);
-
-  const purgadas = purgarAntiguas();
-  if (purgadas > 0) console.log(`[bot] ${purgadas} actividad(es) antiguas purgadas.`);
 
   await limpiarHuerfanas(listo);
 

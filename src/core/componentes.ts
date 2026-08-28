@@ -10,7 +10,7 @@ import {
   UserSelectMenuBuilder,
 } from 'discord.js';
 import type { Actividad } from '../tipos.js';
-import { esActiva, esperando, puesto, puestosLibres } from './actividad.js';
+import { esActiva, esperando, puesto, puestoDe, puestosLibres, titulares } from './actividad.js';
 import { recortar } from '../util/estilo.js';
 
 const PREFIJO = 'sk';
@@ -34,10 +34,14 @@ export function parseCid(customId: string): CustomIdParseado | null {
 }
 
 // ---------------------------------------------------------------------------
-// Mensaje principal: panel del líder
+// Hilo: panel de gestión del líder
 // ---------------------------------------------------------------------------
 
-export function filasMensajePrincipal(a: Actividad): ActionRowBuilder<ButtonBuilder>[] {
+/**
+ * Botonera de administración. Vive dentro del hilo para no ensuciar la lista
+ * de actividades del canal; solo el líder (o un oficial) puede usarla.
+ */
+export function filasAdmin(a: Actividad): ActionRowBuilder<ButtonBuilder>[] {
   if (!esActiva(a)) return [];
 
   const fila1 = new ActionRowBuilder<ButtonBuilder>().addComponents(
@@ -92,13 +96,13 @@ export function filasMensajePrincipal(a: Actividad): ActionRowBuilder<ButtonBuil
       .setStyle(ButtonStyle.Danger),
   );
 
-  if (a.hiloId) {
+  if (a.mensajeId) {
     fila2.addComponents(
       new ButtonBuilder()
-        .setLabel('Ir al hilo')
-        .setEmoji('🧵')
+        .setLabel('Ir a la actividad')
+        .setEmoji('📌')
         .setStyle(ButtonStyle.Link)
-        .setURL(`https://discord.com/channels/${a.guildId}/${a.hiloId}`),
+        .setURL(`https://discord.com/channels/${a.guildId}/${a.canalId}/${a.mensajeId}`),
     );
   }
 
@@ -106,10 +110,14 @@ export function filasMensajePrincipal(a: Actividad): ActionRowBuilder<ButtonBuil
 }
 
 // ---------------------------------------------------------------------------
-// Hilo: panel de apuntarse
+// Mensaje principal: apuntarse
 // ---------------------------------------------------------------------------
 
-export function filasPanel(
+/**
+ * Desplegable de puestos + "Salirme". Va en el mensaje principal del canal,
+ * que es donde la gente mira: apuntarse no debería costar un clic extra.
+ */
+export function filasApuntarse(
   a: Actividad,
 ): ActionRowBuilder<StringSelectMenuBuilder | ButtonBuilder>[] {
   if (!esActiva(a)) return [];
@@ -145,9 +153,9 @@ export function filasPanel(
     .setPlaceholder('🎯 Elige tu puesto…')
     .addOptions(opciones.slice(0, 25));
 
-  // Solo "Salirme": la party está en el mensaje de arriba (no hace falta
-  // "Ver party") y el bot reescribe el mensaje en cada cambio (no hace falta
-  // "Refrescar").
+  // Solo "Salirme": la composición está en este mismo mensaje (no hace falta
+  // "Ver party") y el bot lo reescribe en cada cambio (no hace falta
+  // "Refrescar"). El enlace al hilo lleva a la gestión y a los avisos.
   const botones = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder()
       .setCustomId(cid('salir', a.id))
@@ -155,6 +163,16 @@ export function filasPanel(
       .setEmoji('❌')
       .setStyle(ButtonStyle.Danger),
   );
+
+  if (a.hiloId) {
+    botones.addComponents(
+      new ButtonBuilder()
+        .setLabel('Ir al hilo')
+        .setEmoji('🧵')
+        .setStyle(ButtonStyle.Link)
+        .setURL(`https://discord.com/channels/${a.guildId}/${a.hiloId}`),
+    );
+  }
 
   return [
     new ActionRowBuilder<StringSelectMenuBuilder | ButtonBuilder>().addComponents(select),
@@ -217,11 +235,34 @@ export function filasGestion(
     );
   }
 
+  // Mover a alguien que ya tiene puesto: `unirse` lo saca del anterior, pero
+  // buscarlo entre todos los miembros del servidor para eso es absurdo.
+  const enParty = titulares(a);
+  if (enParty.length > 0) {
+    filas.push(
+      new ActionRowBuilder<UserSelectMenuBuilder | StringSelectMenuBuilder>().addComponents(
+        new StringSelectMenuBuilder()
+          .setCustomId(cid('g_mover', a.id))
+          .setPlaceholder('🔀 Mover a alguien de la party a otro puesto…')
+          .addOptions(
+            enParty.slice(0, 25).map((usuarioId) => {
+              const p = puestoDe(a, usuarioId);
+              return new StringSelectMenuOptionBuilder()
+                .setLabel(recortar(nombres.get(usuarioId) ?? usuarioId, 100))
+                .setValue(usuarioId)
+                .setEmoji('🔀')
+                .setDescription(recortar(p ? `Ahora: ${p.nombre}` : 'En la party', 100));
+            }),
+          ),
+      ),
+    );
+  }
+
   filas.push(
     new ActionRowBuilder<UserSelectMenuBuilder | StringSelectMenuBuilder>().addComponents(
       new UserSelectMenuBuilder()
         .setCustomId(cid('g_asignar', a.id))
-        .setPlaceholder('➕ Asignar a cualquier miembro…')
+        .setPlaceholder('➕ Asignar o mover a cualquier miembro…')
         .setMaxValues(1),
     ),
     new ActionRowBuilder<UserSelectMenuBuilder | StringSelectMenuBuilder>().addComponents(
@@ -317,6 +358,40 @@ function campo(
   if (valor) input.setValue(valor.slice(0, opciones.max ?? (opciones.largo ? 1000 : 200)));
   if (opciones.placeholder) input.setPlaceholder(opciones.placeholder);
   return new ActionRowBuilder<TextInputBuilder>().addComponents(input);
+}
+
+/**
+ * Modal de la actividad personalizada: la plantilla no trae nada hecho, así que
+ * el líder escribe título, plazas y datos al lanzarla. Todavía no hay actividad,
+ * así que el customId lleva "nueva" en su hueco y el extra dice si se pingea a
+ * los invitados.
+ */
+export function modalActividadCustom(previo: {
+  titulo?: string;
+  hora?: string;
+  lugar?: string;
+  info?: string;
+  invitados: boolean;
+}): ModalBuilder {
+  return new ModalBuilder()
+    .setCustomId(cid('m_custom', 'nueva', previo.invitados ? '1' : '0'))
+    .setTitle('Nueva actividad personalizada')
+    .addComponents(
+      campo('titulo', 'Título', previo.titulo ?? '', {
+        obligatorio: true,
+        placeholder: 'GANKEO NOCTURNO',
+      }),
+      campo('puestos', 'Plazas: un número o una lista', '', {
+        obligatorio: true,
+        placeholder: '20   ·   1 CALLER, 2 HEALER, 7 DPS',
+      }),
+      campo('hora', 'Hora', previo.hora ?? '', { placeholder: 'AHORA UTC · 21:30UTC' }),
+      campo('lugar', 'Lugar', previo.lugar ?? '', { placeholder: 'HO / BRECILIEN' }),
+      campo('info', 'Info / descripción', previo.info ?? '', {
+        largo: true,
+        placeholder: 'Full IP · traed comida',
+      }),
+    );
 }
 
 export function modalEditarDatos(a: Actividad): ModalBuilder {

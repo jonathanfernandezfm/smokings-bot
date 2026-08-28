@@ -1,11 +1,57 @@
 import { MessageFlags, SlashCommandBuilder } from 'discord.js';
-import type { GuildMember } from 'discord.js';
+import type {
+  ChatInputCommandInteraction,
+  GuildMember,
+  ModalSubmitInteraction,
+} from 'discord.js';
 import type { Comando } from './tipos.js';
-import { listarTipos, obtenerTipo, plazasTotales } from '../tiposActividad.js';
+import type { Actividad, TipoActividad } from '../tipos.js';
+import { TIPO_CUSTOM_ID, listarTipos, obtenerTipo, plazasTotales } from '../tiposActividad.js';
 import { crearActividad } from '../core/actividad.js';
 import { publicarActividad } from '../core/publicar.js';
+import { modalActividadCustom } from '../core/componentes.js';
 import { MSG_SIN_PERMISO_CREAR, puedeCrear } from '../core/permisos.js';
 import { config } from '../config.js';
+
+/**
+ * Crea y publica la actividad, y contesta al líder. La interacción tiene que
+ * venir ya diferida en efímero: la usan tanto el comando como el modal de la
+ * actividad personalizada.
+ */
+export async function lanzarActividad(
+  interaccion: ChatInputCommandInteraction | ModalSubmitInteraction,
+  tipo: TipoActividad,
+  opciones: { titulo?: string; campos: Partial<Actividad['campos']>; invitados: boolean },
+): Promise<void> {
+  const actividad = crearActividad({
+    tipo,
+    guildId: interaccion.guildId!,
+    canalId: config.canalActividadesId,
+    liderId: interaccion.user.id,
+    titulo: opciones.titulo,
+    campos: opciones.campos,
+  });
+  actividad.invitadoPingeado = opciones.invitados;
+
+  try {
+    await publicarActividad(interaccion.client, actividad);
+  } catch (err) {
+    console.error('[actividad] Error publicando:', err);
+    await interaccion.editReply(
+      '💥 No he podido publicar la actividad. Revisa que el bot tenga permisos de **Enviar mensajes**, ' +
+        '**Crear hilos públicos** y **Gestionar mensajes** en el canal de actividades.',
+    );
+    return;
+  }
+
+  const enlace = `https://discord.com/channels/${actividad.guildId}/${actividad.canalId}/${actividad.mensajeId}`;
+  await interaccion.editReply(
+    [
+      `✅ Actividad publicada: ${enlace}`,
+      `🧵 Hilo: <#${actividad.hiloId}> — ahí tienes los botones para gestionarla.`,
+    ].join('\n'),
+  );
+}
 
 export const comandoActividad: Comando = {
   data: new SlashCommandBuilder()
@@ -44,7 +90,10 @@ export const comandoActividad: Comando = {
       )
       .slice(0, 25)
       .map((t) => ({
-        name: `${t.emoji ?? '📋'} ${t.nombre} (${plazasTotales(t)} plazas)`.slice(0, 100),
+        name: (t.id === TIPO_CUSTOM_ID
+          ? `${t.emoji} ${t.nombre} — título y plazas los pones tú`
+          : `${t.emoji ?? '📋'} ${t.nombre} (${plazasTotales(t)} plazas)`
+        ).slice(0, 100),
         value: t.id,
       }));
     await interaccion.respond(opciones);
@@ -67,13 +116,24 @@ export const comandoActividad: Comando = {
       return;
     }
 
+    // La personalizada no trae puestos ni datos: se piden en un modal, que hay
+    // que abrir como primera respuesta (no vale diferir antes).
+    if (tipo.id === TIPO_CUSTOM_ID) {
+      await interaccion.showModal(
+        modalActividadCustom({
+          titulo: interaccion.options.getString('titulo') ?? undefined,
+          hora: interaccion.options.getString('hora') ?? undefined,
+          lugar: interaccion.options.getString('lugar') ?? undefined,
+          info: interaccion.options.getString('info') ?? undefined,
+          invitados: interaccion.options.getBoolean('invitados') ?? false,
+        }),
+      );
+      return;
+    }
+
     await interaccion.deferReply({ flags: MessageFlags.Ephemeral });
 
-    const actividad = crearActividad({
-      tipo,
-      guildId: interaccion.guildId!,
-      canalId: config.canalActividadesId,
-      liderId: interaccion.user.id,
+    await lanzarActividad(interaccion, tipo, {
       titulo: interaccion.options.getString('titulo') ?? undefined,
       campos: {
         hora: interaccion.options.getString('hora') ?? undefined,
@@ -82,26 +142,7 @@ export const comandoActividad: Comando = {
         montura: interaccion.options.getString('montura') ?? undefined,
         info: interaccion.options.getString('info') ?? undefined,
       },
+      invitados: interaccion.options.getBoolean('invitados') ?? tipo.pingInvitadoInicial ?? false,
     });
-
-    actividad.invitadoPingeado =
-      interaccion.options.getBoolean('invitados') ?? tipo.pingInvitadoInicial ?? false;
-
-    try {
-      await publicarActividad(interaccion.client, actividad);
-    } catch (err) {
-      console.error('[actividad] Error publicando:', err);
-      await interaccion.editReply(
-        '💥 No he podido publicar la actividad. Revisa que el bot tenga permisos de **Enviar mensajes**, ' +
-          '**Crear hilos públicos** y **Gestionar mensajes** en el canal de actividades.',
-      );
-      return;
-    }
-
-    await interaccion.editReply(
-      `✅ Actividad publicada: https://discord.com/channels/${actividad.guildId}/${actividad.canalId}/${actividad.mensajeId}\n` +
-        `🧵 Hilo de apuntes: <#${actividad.hiloId}>\n` +
-        `Gestiona la actividad con los botones del mensaje principal.`,
-    );
   },
 };

@@ -18,6 +18,7 @@ import {
   unirse,
 } from '../core/actividad.js';
 import { embedResumen, renderMensajePrincipal, renderPanel } from '../core/render.js';
+import { puestosDesdeTexto } from '../tiposActividad.js';
 
 const TIPO: TipoActividad = {
   id: 'prueba',
@@ -141,19 +142,18 @@ describe('FILL y COLA son cosas distintas', () => {
     assert.equal(plazasOcupadas(a), 3);
   });
 
-  it('un hueco libre se ofrece primero a FILL y luego a la COLA', () => {
+  it('un hueco libre solo se ofrece a la COLA de ese puesto, nunca a FILL', () => {
     const a = nueva();
     unirse(a, 'u1', 'caller');
-    unirse(a, 'u2', 'caller'); // caller lleno → COLA
+    unirse(a, 'u2', 'caller'); // caller lleno -> COLA de caller
     unirse(a, 'u3', 'fill');
 
-    assert.deepEqual(siguienteParaHueco(a), { usuarioId: 'u3', origen: 'fill' });
-
-    salir(a, 'u3');
-    assert.deepEqual(siguienteParaHueco(a), { usuarioId: 'u2', origen: 'cola' });
+    assert.equal(siguienteParaHueco(a, 'caller'), 'u2');
+    // u3 esta en FILL: no recibe avisos aunque haya hueco de DPS.
+    assert.equal(siguienteParaHueco(a, 'dps'), undefined);
 
     salir(a, 'u2');
-    assert.equal(siguienteParaHueco(a), undefined);
+    assert.equal(siguienteParaHueco(a, 'caller'), undefined);
   });
 
   it('ceder el turno te manda al final de tu propia lista', () => {
@@ -254,7 +254,9 @@ describe('render', () => {
     unirse(a, 'u9', 'fill');
     const lineasFill = renderMensajePrincipal(a)
       .split('\n')
-      .filter((l) => l.includes('FILL'));
+      // La pista de ayuda del desplegable tambien nombra FILL: aqui solo
+      // miramos las lineas de composicion.
+      .filter((l) => l.includes('FILL') && !l.startsWith('-#'));
     assert.equal(lineasFill.length, 1);
     assert.ok(lineasFill[0]!.includes('<@u9>'));
   });
@@ -314,5 +316,42 @@ describe('panel del hilo', () => {
     const a = nueva();
     a.estado = 'finalizada';
     assert.ok(renderPanel(a).includes('no se admiten apuntes'));
+  });
+});
+
+describe('puestos de la actividad personalizada', () => {
+  it('un número suelto son plazas sin rol', () => {
+    const puestos = puestosDesdeTexto('20');
+    assert.ok(Array.isArray(puestos));
+    assert.equal(puestos.length, 1);
+    assert.equal(puestos[0]!.cupo, 20);
+    assert.equal(puestos[0]!.nombre, 'PARTY');
+  });
+
+  it('acepta listas con el número delante o detrás', () => {
+    const puestos = puestosDesdeTexto('1 CALLER, 2x healer, DPS 5, SCOUT');
+    assert.ok(Array.isArray(puestos));
+    assert.deepEqual(
+      puestos.map((p) => [p.nombre, p.cupo]),
+      [
+        ['CALLER', 1],
+        ['HEALER', 2],
+        ['DPS', 5],
+        ['SCOUT', 1],
+      ],
+    );
+    assert.equal(new Set(puestos.map((p) => p.id)).size, 4, 'los ids no se repiten');
+  });
+
+  it('no se repiten los ids aunque se repita el nombre', () => {
+    const puestos = puestosDesdeTexto('2 DPS, 2 DPS');
+    assert.ok(Array.isArray(puestos));
+    assert.equal(new Set(puestos.map((p) => p.id)).size, 2);
+  });
+
+  it('avisa si no hay nada o si se pasa de plazas', () => {
+    assert.ok('error' in puestosDesdeTexto('   '));
+    assert.ok('error' in puestosDesdeTexto('999'));
+    assert.ok('error' in puestosDesdeTexto('40 DPS, 40 HEALER'));
   });
 });

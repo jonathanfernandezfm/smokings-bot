@@ -28,5 +28,13 @@ export function puedeGestionar(miembro: GuildMember, actividad: Actividad): bool
 export const MSG_SIN_PERMISO_CREAR =
   '🚫 No tienes permiso para lanzar actividades. Pide a un oficial que te dé el rol de líder.';
 
-export const MSG_SIN_PERMISO_GESTIONAR =
-  '🚫 Solo el líder de la actividad (o un oficial) puede usar este botón.';
+/**
+ * Aviso para quien toca un botón de gestión sin ser el líder. Nombra al líder
+ * para que se sepa a quién pedirle las cosas.
+ */
+export function msgSinPermisoGestionar(actividad: Actividad): string {
+  return (
+    `🚫 De esta actividad se encarga <@${actividad.liderId}>: solo el líder ` +
+    '(o un oficial) puede gestionar la party, iniciar, cancelar o editar.'
+  );
+}

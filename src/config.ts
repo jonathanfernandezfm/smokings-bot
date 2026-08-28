@@ -69,11 +69,20 @@ export const config = {
   ficheroDatos: path.resolve(opt('DATA_PATH', 'data/actividades.json')),
 
   // --- Comportamiento ---
-  /** Minutos de auto-archivado del hilo (60, 1440, 4320 o 10080). */
-  autoArchivoMinutos: archivado('HILO_AUTO_ARCHIVO_MINUTOS', 1440),
+  /**
+   * Minutos de auto-archivado del hilo (60, 1440, 4320 o 10080). Por defecto
+   * el máximo: hay actividades que se quedan abiertas una semana y su hilo no
+   * debe archivarse solo mientras tanto.
+   */
+  autoArchivoMinutos: archivado('HILO_AUTO_ARCHIVO_MINUTOS', 10080),
   /** Segundos mínimos entre pings manuales para evitar spam. */
   cooldownPingSegundos: num('COOLDOWN_PING_SEGUNDOS', 120),
-  /** Archivar el hilo automáticamente al finalizar o cancelar. */
+  /**
+   * Borrar el mensaje de la actividad (y su hilo) al cerrarla, dejando solo el
+   * resumen en el canal de historial. Necesita CANAL_HISTORIAL_ID.
+   */
+  borrarAlCerrar: bool('BORRAR_AL_CERRAR', true),
+  /** Archivar el hilo al cerrar, cuando no se borra la actividad. */
   archivarAlCerrar: bool('ARCHIVAR_AL_CERRAR', true),
   /** Avisar por MD al usuario cuando se le asigna un hueco desde la cola. */
   avisarPorMd: bool('AVISAR_POR_MD', true),

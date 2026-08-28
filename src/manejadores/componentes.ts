@@ -17,11 +17,11 @@ import {
   cederTurno,
   esActiva,
   esperando,
-  estaEnCola,
-  estaEnFill,
+  estaEnColaDe,
   puesto,
   puestoDe,
   salir,
+  siguienteParaHueco,
   titulares,
   unirse,
 } from '../core/actividad.js';
@@ -42,7 +42,14 @@ import {
   parseCid,
 } from '../core/componentes.js';
 import { renderPingRefuerzo, renderResumen } from '../core/render.js';
-import { MSG_SIN_PERMISO_GESTIONAR, puedeGestionar } from '../core/permisos.js';
+import {
+  MSG_SIN_PERMISO_CREAR,
+  msgSinPermisoGestionar,
+  puedeCrear,
+  puedeGestionar,
+} from '../core/permisos.js';
+import { TIPO_CUSTOM, puestosDesdeTexto } from '../tiposActividad.js';
+import { lanzarActividad } from '../comandos/actividad.js';
 import { aplicarSplit } from '../comandos/split.js';
 import { parsearCantidad } from '../util/cantidades.js';
 import { conBloqueo } from '../util/cola.js';
@@ -62,26 +69,21 @@ const SIN_BLOQUEO = new Set([
   'estado',
   'g_asignar',
   'g_esperando',
+  'g_mover',
 ]);
 
-/** Acciones reservadas al líder de la actividad o al staff. */
-const ACCIONES_DE_LIDER = new Set([
-  'ping',
-  'pinginv',
-  'editar',
-  'texto',
-  'split',
-  'gestionar',
-  'iniciar',
-  'finalizar',
-  'cancelar',
-  'g_asignar',
-  'g_esperando',
-  'g_quitar',
-  'g_puesto',
-  'm_editar',
-  'm_texto',
-  'm_split',
+/**
+ * Acciones que puede usar cualquiera. Todo lo demás (gestionar party, iniciar,
+ * cancelar, editar, splits…) es del líder: la lista va al revés a propósito,
+ * para que una acción nueva nazca cerrada y no se cuele por olvido.
+ */
+const ACCIONES_PUBLICAS = new Set([
+  'unirse',
+  'salir',
+  'estado',
+  'refrescar',
+  'reclamar',
+  'ceder',
 ]);
 
 export async function manejarComponente(interaccion: Interaction): Promise<void> {
@@ -97,6 +99,13 @@ export async function manejarComponente(interaccion: Interaction): Promise<void>
   const datos = parseCid(interaccion.customId);
   if (!datos) return;
 
+  // La actividad personalizada se crea desde su modal: todavía no existe nada
+  // que buscar en el almacén.
+  if (datos.accion === 'm_custom') {
+    await crearPersonalizada(interaccion as ModalSubmitInteraction, datos.extra[0] === '1');
+    return;
+  }
+
   const actividad = obtener(datos.actividadId);
   if (!actividad) {
     await responder(interaccion, MSG_NO_DISPONIBLE);
@@ -104,9 +113,9 @@ export async function manejarComponente(interaccion: Interaction): Promise<void>
   }
 
   const miembro = interaccion.member as GuildMember | null;
-  if (ACCIONES_DE_LIDER.has(datos.accion)) {
+  if (!ACCIONES_PUBLICAS.has(datos.accion)) {
     if (!miembro || !puedeGestionar(miembro, actividad)) {
-      await responder(interaccion, MSG_SIN_PERMISO_GESTIONAR);
+      await responder(interaccion, msgSinPermisoGestionar(actividad));
       return;
     }
   }
@@ -183,6 +192,7 @@ async function despachar(
     case 'g_asignar':
       return accionGestionAsignar(interaccion as UserSelectMenuInteraction, a);
     case 'g_esperando':
+    case 'g_mover':
       return accionGestionAsignar(interaccion as StringSelectMenuInteraction, a);
     case 'g_quitar':
       return accionGestionQuitar(interaccion as UserSelectMenuInteraction, a);
@@ -269,9 +279,10 @@ async function accionReclamar(i: ButtonInteraction, a: Actividad, puestoId: stri
     await desactivarBotones(i);
     return;
   }
-  if (!estaEnFill(a, i.user.id) && !estaEnCola(a, i.user.id)) {
+  if (!estaEnColaDe(a, i.user.id, puestoId)) {
     await i.editReply(
-      'ℹ️ Este hueco es para quien esté en **FILL** o en la **COLA**. Apúntate en el panel del hilo.',
+      `ℹ️ Este hueco es para quien esté en la **⏳ COLA** de ${p.nombre}. ` +
+        'Apúntate con el desplegable de la actividad.',
     );
     return;
   }
@@ -306,8 +317,8 @@ async function accionCeder(i: ButtonInteraction, a: Actividad, puestoId: string)
   await refrescar(i.client, a);
   await i.editReply('👍 Vale, te dejo el último de tu lista.');
 
-  // Se lo ofrecemos al siguiente, salvo que sigas siendo tú (lista de uno).
-  const siguiente = a.fill[0] ?? a.cola[0]?.usuarioId;
+  // Se lo ofrecemos al siguiente, salvo que sigas siendo tú (cola de uno).
+  const siguiente = siguienteParaHueco(a, puestoId);
   if (siguiente && siguiente !== i.user.id) await ofrecerHueco(i.client, a, puestoId);
 }
 
@@ -402,8 +413,10 @@ async function accionCerrar(
   estado: 'finalizada' | 'cancelada',
 ): Promise<void> {
   await i.deferReply(EFIMERO);
-  await cerrarActividad(i.client, a, estado);
+  // Cerrar borra el mensaje y con él este hilo, así que contestamos antes de
+  // que desaparezca el canal donde vive la respuesta.
   await i.editReply(estado === 'finalizada' ? '✅ Finalizada.' : '❌ Cancelada.');
+  await cerrarActividad(i.client, a, estado);
 }
 
 // ---------------------------------------------------------------------------
@@ -426,9 +439,11 @@ async function nombresDe(i: ButtonInteraction, ids: string[]): Promise<Map<strin
 
 async function accionGestionar(i: ButtonInteraction, a: Actividad): Promise<void> {
   await i.deferReply(EFIMERO);
-  const nombres = await nombresDe(i, esperando(a).map((e) => e.usuarioId));
+  const nombres = await nombresDe(i, [
+    ...new Set([...esperando(a).map((e) => e.usuarioId), ...titulares(a)]),
+  ]);
   await i.editReply({
-    content: 'Elige a quién asignar o sacar:',
+    content: 'Elige a quién colocar, mover o sacar:',
     components: filasGestion(a, nombres),
     allowedMentions: SIN_PING,
   });
@@ -460,8 +475,14 @@ async function accionGestionPuesto(
   }
   await refrescar(i.client, a);
   await avisarPartyLlena(i.client, a);
-  const destino = r.tipo === 'puesto' ? r.puesto.nombre : `FILL (#${r.posicion})`;
-  await i.editReply(`✅ <@${usuarioId}> asignado a **${destino}**.`);
+  const destino =
+    r.tipo === 'puesto'
+      ? r.puesto.nombre
+      : r.tipo === 'cola'
+        ? `la COLA de ${r.puesto.nombre} (#${r.posicion})`
+        : `FILL (#${r.posicion})`;
+  const desde = r.anterior ? ` (antes: ${r.anterior})` : '';
+  await i.editReply(`✅ <@${usuarioId}> asignado a **${destino}**${desde}.`);
 }
 
 async function accionGestionQuitar(i: UserSelectMenuInteraction, a: Actividad): Promise<void> {
@@ -482,6 +503,36 @@ async function accionGestionQuitar(i: UserSelectMenuInteraction, a: Actividad): 
 // ---------------------------------------------------------------------------
 // Modales
 // ---------------------------------------------------------------------------
+
+/** Publica una actividad personalizada con lo que el líder escribió en el modal. */
+async function crearPersonalizada(i: ModalSubmitInteraction, invitados: boolean): Promise<void> {
+  const miembro = i.member as GuildMember | null;
+  if (!miembro || !puedeCrear(miembro)) {
+    await responder(i, MSG_SIN_PERMISO_CREAR);
+    return;
+  }
+
+  const puestos = puestosDesdeTexto(i.fields.getTextInputValue('puestos'));
+  if (!Array.isArray(puestos)) {
+    await responder(i, `❌ ${puestos.error}`);
+    return;
+  }
+
+  await i.deferReply(EFIMERO);
+  await lanzarActividad(
+    i,
+    { ...TIPO_CUSTOM, puestos },
+    {
+      titulo: i.fields.getTextInputValue('titulo').trim(),
+      campos: {
+        hora: i.fields.getTextInputValue('hora').trim(),
+        lugar: i.fields.getTextInputValue('lugar').trim(),
+        info: i.fields.getTextInputValue('info').trim(),
+      },
+      invitados,
+    },
+  );
+}
 
 async function modalDatos(i: ModalSubmitInteraction, a: Actividad): Promise<void> {
   await i.deferReply(EFIMERO);

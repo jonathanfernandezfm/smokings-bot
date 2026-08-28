@@ -1,0 +1,232 @@
+# SmoKings Bot 🚬
+
+Bot de Discord que automatiza el flujo de actividades de la guild de **Albion Online**:
+publicar la convocatoria, abrir el hilo, que la gente se apunte sola con botones,
+gestionar FILL y la cola de espera, y registrar los loot splits.
+
+Todo el texto de cara al usuario está **en español** y reproduce el formato
+𝐍𝐄𝐆𝐑𝐈𝐓𝐀 𝐔𝐍𝐈𝐂𝐎𝐃𝐄 que ya usáis a mano.
+
+---
+
+## Qué hace
+
+| Antes (a mano)                                   | Ahora                                            |
+|--------------------------------------------------|--------------------------------------------------|
+| Copiar y pegar la plantilla                      | `/actividad tipo:Grupales 7.3`                   |
+| Crear el hilo                                    | Automático, con el panel de apuntes dentro       |
+| Leer "x dps / x heal" y editar el mensaje        | La gente se apunta sola con un desplegable       |
+| Avisar de que falta gente                        | Botón **🔔 Repingear** (dice qué puestos faltan) |
+| Pingear a `@INVITADO` cuando no llega la guild   | Botón **📣 Pingear invitados**                    |
+| Vigilar cuándo se llena la party                 | El bot te menciona en el hilo al completarse     |
+| Buscar quién entra cuando alguien se cae         | Se ofrece el hueco a FILL y, si no, a la COLA    |
+| Calcular el reparto a mano                       | `/split 30kk 7` → queda registrado en el mensaje |
+
+---
+
+## Puesta en marcha
+
+### 1. Crear la aplicación en Discord
+
+1. https://discord.com/developers/applications → **New Application**.
+2. Pestaña **Bot** → **Reset Token** → copia el token.
+3. No hace falta activar ningún *Privileged Gateway Intent*.
+4. Pestaña **OAuth2 → URL Generator**:
+   - Scopes: `bot`, `applications.commands`
+   - Permisos: `Ver canales`, `Enviar mensajes`, `Enviar mensajes en hilos`,
+     `Crear hilos públicos`, `Gestionar hilos`, `Gestionar mensajes`
+     (para fijar el panel), `Insertar enlaces`, `Mencionar @everyone, @here y
+     todos los roles` (necesario para pingear `@SMOKINGS` / `@INVITADO`).
+5. Abre la URL generada e invita al bot a vuestro servidor.
+
+### 2. Configurar
+
+```bash
+npm install
+cp .env.example .env      # en PowerShell: Copy-Item .env.example .env
+```
+
+Rellena el `.env` con los IDs de vuestro servidor (activa el *Modo desarrollador*
+en Discord para poder copiar IDs con clic derecho). Todo lo específico del
+servidor —canales, roles, plantillas— vive en el `.env` y en
+`config/actividades.json`; no hay nada hardcodeado en el código.
+
+### 3. Arrancar
+
+```bash
+npm run dev        # desarrollo, con recarga automática
+```
+
+En producción:
+
+```bash
+npm run build
+npm start
+```
+
+**Los comandos de barra se registran solos en cada arranque**, así que no hay
+que acordarse de nada al añadir o cambiar un comando. El registro es
+idempotente: guarda una huella en `data/.comandos-desplegados.json` y solo
+llama a la API de Discord si la definición ha cambiado, de modo que los
+reinicios de `tsx watch` no gastan la cuota diaria de registro de comandos.
+
+Si alguna vez necesitas forzarlo (por ejemplo, si borraste los comandos a mano
+en Discord), tienes `npm run deploy`. Y puedes desactivar el registro
+automático con `DESPLEGAR_AL_ARRANCAR=false`.
+
+---
+
+## Comandos
+
+| Comando | Quién | Qué hace |
+|---------|-------|----------|
+| `/actividad tipo:… [hora] [lugar] [build] [montura] [info] [titulo] [invitados]` | Líderes | Publica la actividad, abre el hilo y deja dentro el panel para apuntarse. |
+| `/split cantidad:30kk [personas] [nota]` | Líder de la actividad | Registra un loot split. Si omites `personas`, usa los titulares de la party. Acepta `30000000`, `30.000.000`, `30kk`, `30m`, `1.5b`, `250k`. |
+| `/party [publico]` | Cualquiera | Muestra la composición actual. |
+| `/apuntar usuario puesto` | Líder | Apunta, mueve o saca a alguien a mano. `puesto` admite también `fill` y `salir`. |
+| `/plantillas` | Cualquiera | Lista las plantillas configuradas. |
+| `/mis-actividades` | Cualquiera | Tus actividades abiertas como líder. |
+| `/recargar-plantillas` | Gestionar servidor | Recarga `config/actividades.json` sin reiniciar el bot. |
+
+`/split` y `/party` se ejecutan **dentro del hilo** de la actividad. Si solo
+lideras una actividad abierta, también funcionan desde cualquier canal.
+
+---
+
+## Cómo se usa en el día a día
+
+### El líder
+
+`/actividad tipo:Azu/Dor Pelea hora:AHORA UTC` publica el mensaje de siempre y
+abre el hilo. Bajo el mensaje aparecen los botones de gestión:
+
+- **🔔 Repingear** — vuelve a avisar diciendo exactamente qué falta
+  (*"Faltan: 2× 🗡️ DPS · 1× ☄️ HEALER"*). Tiene cooldown anti-spam.
+- **📣 Pingear invitados** — añade `@INVITADO` al mensaje principal y lanza un
+  ping nuevo incluyendo a los invitados.
+- **✏️ Editar datos** — hora, lugar, build, montura e info.
+- **📝 Editar texto** — título y descripción.
+- **💰 Loot split** — registra un reparto sin salir del mensaje.
+- **🧑‍🤝‍🧑 Gestionar party** — asigna o saca a alguien a mano.
+- **▶️ Iniciar** — marca la actividad en curso y menciona a toda la party.
+- **✅ Finalizar / ❌ Cancelar** — cierra, publica el embed de resumen (en el hilo
+  y en el canal de historial) y archiva el hilo.
+
+### La gente
+
+Dentro del hilo hay un panel fijado con un desplegable de puestos:
+
+- Elegir puesto **apunta o cambia** de puesto; nunca sales duplicado.
+- Si el puesto está **completo**, entras en la **⏳ COLA de ese puesto** y el bot
+  te avisa en cuanto se libere.
+- Si te da igual el rol, elige **🔁 FILL**: puedes hacerlo en cualquier momento,
+  esté la party llena o no, y es el líder quien te coloca desde **Gestionar party**.
+- **❌ Salirme** te borra. La composición está en el mensaje de arriba, y el bot
+  lo reescribe solo en cada cambio: el panel no repite nada.
+
+Cuando alguien se cae, el bot ofrece el hueco primero a quien esté en **FILL**
+(dijeron que juegan cualquier rol) y, si no hay nadie, al primero de la **COLA**.
+Se ofrece con dos botones: **✅ Ocupar el hueco** o **⏭️ Paso, que entre otro**
+(te manda al final de tu lista y se lo ofrece al siguiente).
+
+Ni FILL ni COLA cuentan como plaza cubierta: no llenan la party, no se les
+pingea al iniciar y no entran en el nº de personas sugerido del loot split.
+Las dos listas son **ilimitadas**.
+
+Al completarse la party, el bot avisa al líder en el hilo con una sola línea.
+
+---
+
+## Plantillas de actividad
+
+Viven en `config/actividades.json` y salen ya con las 7 que usáis: `golpe`,
+`brawling`, `azu_dor`, `ava_skip`, `azules_fama`, `rastreo` y `grupales`.
+Para añadir una nueva, copia un bloque y cambia lo que quieras:
+
+```json
+{
+  "id": "mi_actividad",
+  "nombre": "Mi actividad",
+  "emoji": "🔥",
+  "titulo": "//////MI ACTIVIDAD//////",
+  "descripcion": "Loot Split si hay alguna kill.",
+  "etiquetas": { "hora": "FECHA" },
+  "infoAbajo": false,
+  "pingInvitadoInicial": false,
+  "campos": {
+    "hora": "00:00UTC",
+    "lugar": "HO / BRECILIEN",
+    "build": "T8",
+    "montura": "CABALLO T6",
+    "info": "Full IP EMBOTELLADO"
+  },
+  "puestos": [
+    { "id": "caller", "nombre": "CALLER", "emoji": "👑", "cupo": 1, "descripcion": "Dirige la party" },
+    { "id": "dps",    "nombre": "DPS",    "emoji": "🗡️", "cupo": 4, "descripcion": "Daño" }
+  ]
+}
+```
+
+Detalles útiles:
+
+- **Escribe el texto en ASCII normal**: el bot lo publica con markdown de Discord
+  (`##` en el título, **negrita** en los puestos). Las barras decorativas del
+  `titulo` (`////GRUPALES////`) se quitan al publicar, así que puedes dejarlas.
+- `cupo` es el número de líneas de ese puesto (`"cupo": 4` → cuatro líneas `DPS`).
+- `grupo` agrupa puestos bajo una sección aparte, como los `AGREGADOS` de Ava Skip.
+- `etiquetas` renombra las etiquetas de los campos (`HORA` → `FECHA`).
+- `infoAbajo: true` pone la línea `Info:` después de las líneas FILL/COLA (estilo Grupales).
+- `pingInvitadoInicial: true` incluye `@INVITADO` ya en la publicación.
+
+Tras editar el fichero, ejecuta `/recargar-plantillas` — no hace falta reiniciar.
+
+Para ver cómo queda una plantilla sin tocar Discord:
+
+```bash
+npm run preview            # todas
+npm run preview grupales   # solo una
+```
+
+---
+
+## Desarrollo
+
+```bash
+npm run typecheck   # comprobación de tipos
+npm test            # pruebas (parseo de cantidades, estado de la party, render)
+npm run build       # compila a dist/
+```
+
+Estructura:
+
+```
+src/
+  index.ts               arranque del bot y enrutado de interacciones
+  config.ts              lectura y validación del .env
+  tipos.ts               tipos del dominio
+  tiposActividad.ts      carga y valida config/actividades.json
+  almacen.ts             persistencia en JSON (escritura atómica y agrupada)
+  core/
+    actividad.ts         reglas: apuntarse, salir, FILL, COLA, splits
+    render.ts            mensajes y embeds (markdown de Discord)
+    componentes.ts       botones, desplegables y modales
+    publicar.ts          publicar / refrescar / cerrar en Discord
+    permisos.ts          quién puede crear y quién puede gestionar
+    resolver.ts          localiza la actividad desde el hilo o el canal
+  comandos/              los / comandos
+  manejadores/           router de botones, desplegables y modales
+  util/                  limpieza de títulos, parseo de cantidades, mutex
+```
+
+El estado se guarda en `data/actividades.json` (escritura atómica), así que el
+bot sobrevive a reinicios. Al arrancar descarta las actividades cuyo mensaje ya
+no exista, y purga las cerradas hace más de 14 días.
+
+---
+
+## Ideas para más adelante
+
+- Recordatorio automático X minutos antes de la `HORA` de la actividad.
+- Estadísticas por jugador (asistencia, puestos más jugados, plata repartida).
+- Actividades recurrentes (los grupales de las 16:30 se publican solos).
+- Registro de quién cobró cada split, para llevar la cuenta de los pagos.

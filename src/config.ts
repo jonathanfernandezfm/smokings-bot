@@ -1,0 +1,99 @@
+import 'dotenv/config';
+import path from 'node:path';
+
+function req(nombre: string): string {
+  const v = process.env[nombre];
+  if (!v || !v.trim()) {
+    throw new Error(
+      `Falta la variable de entorno obligatoria "${nombre}". Revisa tu fichero .env (usa .env.example como plantilla).`,
+    );
+  }
+  return v.trim();
+}
+
+function opt(nombre: string, porDefecto = ''): string {
+  const v = process.env[nombre];
+  return v && v.trim() ? v.trim() : porDefecto;
+}
+
+function lista(nombre: string): string[] {
+  return opt(nombre)
+    .split(/[,\s]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function num(nombre: string, porDefecto: number): number {
+  const v = Number(opt(nombre));
+  return Number.isFinite(v) && v > 0 ? v : porDefecto;
+}
+
+const ARCHIVADOS_VALIDOS = [60, 1440, 4320, 10080] as const;
+type Archivado = (typeof ARCHIVADOS_VALIDOS)[number];
+
+function archivado(nombre: string, porDefecto: Archivado): Archivado {
+  const v = Number(opt(nombre));
+  return (ARCHIVADOS_VALIDOS as readonly number[]).includes(v) ? (v as Archivado) : porDefecto;
+}
+
+function bool(nombre: string, porDefecto: boolean): boolean {
+  const v = opt(nombre).toLowerCase();
+  if (!v) return porDefecto;
+  return ['1', 'true', 'si', 'sí', 'yes', 'y'].includes(v);
+}
+
+export const config = {
+  // --- Credenciales ---
+  token: req('DISCORD_TOKEN'),
+  clientId: req('DISCORD_CLIENT_ID'),
+  guildId: req('GUILD_ID'),
+
+  // --- Canales ---
+  /** Canal donde se publican los mensajes de actividad. */
+  canalActividadesId: req('CANAL_ACTIVIDADES_ID'),
+  /** Canal opcional donde se vuelca un resumen al finalizar la actividad. */
+  canalHistorialId: opt('CANAL_HISTORIAL_ID'),
+
+  // --- Roles ---
+  /** Rol de la guild (@SMOKINGS). */
+  rolMiembroId: req('ROL_MIEMBRO_ID'),
+  /** Rol de invitados externos (@INVITADO). */
+  rolInvitadoId: req('ROL_INVITADO_ID'),
+  /** Roles que pueden crear actividades. Vacío = cualquiera. */
+  rolesLiderIds: lista('ROLES_LIDER_IDS'),
+  /** Roles que pueden administrar CUALQUIER actividad (además del líder). */
+  rolesAdminIds: lista('ROLES_ADMIN_IDS'),
+
+  // --- Ficheros ---
+  ficheroTipos: path.resolve(opt('ACTIVIDADES_CONFIG_PATH', 'config/actividades.json')),
+  ficheroDatos: path.resolve(opt('DATA_PATH', 'data/actividades.json')),
+
+  // --- Comportamiento ---
+  /** Minutos de auto-archivado del hilo (60, 1440, 4320 o 10080). */
+  autoArchivoMinutos: archivado('HILO_AUTO_ARCHIVO_MINUTOS', 1440),
+  /** Segundos mínimos entre pings manuales para evitar spam. */
+  cooldownPingSegundos: num('COOLDOWN_PING_SEGUNDOS', 120),
+  /** Archivar el hilo automáticamente al finalizar o cancelar. */
+  archivarAlCerrar: bool('ARCHIVAR_AL_CERRAR', true),
+  /** Avisar por MD al usuario cuando se le asigna un hueco desde la cola. */
+  avisarPorMd: bool('AVISAR_POR_MD', true),
+  /** Registrar los comandos de barra automáticamente en cada arranque. */
+  desplegarAlArrancar: bool('DESPLEGAR_AL_ARRANCAR', true),
+  /** Publicar los pings de refuerzo en el canal (true) o dentro del hilo (false). */
+  pingEnCanal: bool('PING_EN_CANAL', false),
+  /** Nombre de la moneda mostrada en los splits. */
+  moneda: opt('MONEDA', 'plata'),
+  /** Zona horaria mostrada en los pies de mensaje. */
+  zonaHoraria: opt('ZONA_HORARIA', 'UTC'),
+
+  // --- Colores de los embeds de estado ---
+  colores: {
+    abierta: parseInt(opt('COLOR_ABIERTA', '2ecc71').replace('#', ''), 16),
+    llena: parseInt(opt('COLOR_LLENA', 'f1c40f').replace('#', ''), 16),
+    enCurso: parseInt(opt('COLOR_EN_CURSO', '3498db').replace('#', ''), 16),
+    finalizada: parseInt(opt('COLOR_FINALIZADA', '95a5a6').replace('#', ''), 16),
+    cancelada: parseInt(opt('COLOR_CANCELADA', 'e74c3c').replace('#', ''), 16),
+  },
+} as const;
+
+export type Config = typeof config;

@@ -1,0 +1,24 @@
+import type { Comando } from './tipos.js';
+import { comandoActividad } from './actividad.js';
+import { comandoSplit } from './split.js';
+import {
+  comandoApuntar,
+  comandoMisActividades,
+  comandoParty,
+  comandoPlantillas,
+  comandoRecargar,
+} from './varios.js';
+
+export const comandos: Comando[] = [
+  comandoActividad,
+  comandoSplit,
+  comandoParty,
+  comandoApuntar,
+  comandoPlantillas,
+  comandoMisActividades,
+  comandoRecargar,
+];
+
+export const comandosPorNombre = new Map(comandos.map((c) => [c.data.name, c]));
+
+export type { Comando };

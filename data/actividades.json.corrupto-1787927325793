@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "actividades": {
+    "pATTPY6U": {
+      "id": "pATTPY6U",
+      "tipoId": "golpe",
+      "titulo": "/////////GOLPE💢PELEA/////////",
+      "emoji": "💢",
+      "descripcion": "Loot Split si hay alguna kill.",
+      "etiquetas": {
+        "hora": "HORA",
+        "lugar": "LUGAR",
+        "build": "BUILD",
+        "montura": "MONTURA",
+        "info": "Inf"
+      },
+      "infoAbajo": false,
+      "guildId": "1031647134715486258",
+      "canalId": "1542901959734988910",
+      "mensajeId": "1542903394652389447",
+      "hiloId": "1542903394652389447",
+      "mensajePanelId": "1542903399526305975",
+      "liderId": "291308888626561024",
+      "estado": "abierta",
+      "campos": {
+        "hora": "AHORA",
+        "lugar": "BRECI",
+        "build": "T8",
+        "montura": "RAPIDA",
+        "info": "Full IP EMBOTELLADO"
+      },
+      "puestos": [
+        {
+          "id": "caller",
+          "nombre": "CALLER",
+          "emoji": "👑",
+          "cupo": 1,
+          "descripcion": "Dirige la party",
+          "ocupantes": []
+        },
+        {
+          "id": "healer",
+          "nombre": "HEALER",
+          "emoji": "☄️",
+          "cupo": 1,
+          "descripcion": "Curas",
+          "ocupantes": []
+        },
+        {
+          "id": "stopper",
+          "nombre": "STOPPER",
+          "emoji": "⛓️",
+          "cupo": 2,
+          "descripcion": "Control / parada",
+          "ocupantes": []
+        },
+        {
+          "id": "corta_cura",
+          "nombre": "CORTA CURA",
+          "emoji": "🩸",
+          "cupo": 1,
+          "descripcion": "Reduce curación enemiga",
+          "ocupantes": []
+        },
+        {
+          "id": "dps_r",
+          "nombre": "DPS R",
+          "emoji": "🏹",
+          "cupo": 2,
+          "descripcion": "Daño a rango",
+          "ocupantes": []
+        }
+      ],
+      "fill": [],
+      "fillCupo": 3,
+      "splits": [],
+      "movimientos": [],
+      "invitadoPingeado": false,
+      "avisoLlenaEnviado": false,
+      "ultimoPingTs": 0,
+      "creadaTs": 1787927234799
+    }
+  }
+}"
+        }
+      ],
+      "invitadoPingeado": false,
+      "avisoLlenaEnviado": false,
+      "ultimoPingTs": 0,
+      "creadaTs": 1787927234799
+    }
+  }
+}

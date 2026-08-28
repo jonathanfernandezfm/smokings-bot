@@ -1,0 +1,140 @@
+/** Estado del ciclo de vida de una actividad. */
+export type EstadoActividad = 'abierta' | 'llena' | 'en_curso' | 'finalizada' | 'cancelada';
+
+/** Definición de un puesto dentro de una plantilla de actividad. */
+export interface DefPuesto {
+  /** Identificador estable (se usa en los customId de los componentes). */
+  id: string;
+  /** Texto mostrado, p.ej. "DPS EJECUTOR". */
+  nombre: string;
+  /** Emoji mostrado delante del nombre. */
+  emoji: string;
+  /** Cuántas personas caben en este puesto. */
+  cupo: number;
+  /** Descripción corta que se ve en el desplegable del hilo. */
+  descripcion?: string;
+  /**
+   * Sección opcional bajo la que se agrupa el puesto, p.ej. "AGREGADOS".
+   * Los puestos sin grupo van en el bloque principal.
+   */
+  grupo?: string;
+}
+
+/** Plantilla de actividad configurable (fichero config/actividades.json). */
+export interface TipoActividad {
+  id: string;
+  /** Nombre corto para el autocompletado del comando. */
+  nombre: string;
+  /** Cabecera del mensaje, p.ej. "///////////AZU/DOR PELEA///////////". */
+  titulo: string;
+  /** Emoji del tipo (usado en menús y en el resumen). */
+  emoji?: string;
+  /** Bloque de descripción bajo la cabecera. */
+  descripcion?: string;
+  /** Etiquetas de los campos (p.ej. "FECHA" en vez de "HORA"). */
+  etiquetas?: Partial<Record<'hora' | 'lugar' | 'build' | 'montura' | 'info', string>>;
+  /** Si la línea de info va después de la línea FILL (estilo GRUPALES). */
+  infoAbajo?: boolean;
+  /** Valores por defecto de los campos editables. */
+  campos: {
+    hora?: string;
+    lugar?: string;
+    build?: string;
+    montura?: string;
+    info?: string;
+  };
+  /** Si se debe pingear al rol @INVITADO ya en la creación. */
+  pingInvitadoInicial?: boolean;
+  puestos: DefPuesto[];
+}
+
+/** Puesto materializado dentro de una actividad concreta. */
+export interface Puesto extends DefPuesto {
+  /** IDs de usuario que ocupan el puesto (longitud <= cupo). */
+  ocupantes: string[];
+}
+
+/**
+ * Entrada de la cola de espera: alguien que pidió un puesto que estaba lleno.
+ * Se guarda qué puesto quería para poder mostrarlo.
+ */
+export interface EntradaCola {
+  usuarioId: string;
+  puestoId: string;
+  ts: number;
+}
+
+/** Un reparto de botín registrado en la actividad. */
+export interface Split {
+  id: string;
+  /** Cantidad total repartida. */
+  total: number;
+  /** Nº de personas entre las que se reparte. */
+  personas: number;
+  /** Cantidad por persona (redondeada hacia abajo). */
+  porPersona: number;
+  /** Nota opcional ("kill de dos", "primer chest"...). */
+  nota?: string;
+  /** Quién lo registró. */
+  registradoPor: string;
+  /** Marca temporal en ms. */
+  ts: number;
+}
+
+/** Entrada del histórico de movimientos de la actividad. */
+export interface Movimiento {
+  ts: number;
+  texto: string;
+}
+
+/** Actividad persistida. */
+export interface Actividad {
+  id: string;
+  tipoId: string;
+  titulo: string;
+  emoji: string;
+  descripcion: string;
+  etiquetas: Record<'hora' | 'lugar' | 'build' | 'montura' | 'info', string>;
+  infoAbajo: boolean;
+  guildId: string;
+  canalId: string;
+  mensajeId: string;
+  hiloId: string;
+  /** Mensaje del hilo con el panel de apuntarse. */
+  mensajePanelId: string;
+  liderId: string;
+  estado: EstadoActividad;
+  campos: {
+    hora: string;
+    lugar: string;
+    build: string;
+    montura: string;
+    info: string;
+  };
+  puestos: Puesto[];
+  /**
+   * FILL: gente que juega cualquier rol. Se apunta cuando quiere, esté o no
+   * llena la party, y es el líder quien la coloca en un puesto. Sin límite.
+   */
+  fill: string[];
+  /**
+   * COLA: gente que pidió un puesto que estaba lleno y espera a que se libere.
+   * En orden de llegada, sin límite.
+   */
+  cola: EntradaCola[];
+  splits: Split[];
+  movimientos: Movimiento[];
+  /** Si ya se pingeó al rol @INVITADO. */
+  invitadoPingeado: boolean;
+  /** Si ya se avisó al líder de que la party está llena. */
+  avisoLlenaEnviado: boolean;
+  /** Último ping manual (ms) para el cooldown. */
+  ultimoPingTs: number;
+  creadaTs: number;
+  cerradaTs?: number;
+}
+
+export interface BaseDatos {
+  version: number;
+  actividades: Record<string, Actividad>;
+}

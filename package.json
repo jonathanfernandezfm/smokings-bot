@@ -1,0 +1,29 @@
+{
+  "name": "smokings-bot",
+  "version": "1.0.0",
+  "description": "Bot de Discord para gestionar actividades de Albion Online (SmoKings)",
+  "type": "module",
+  "main": "dist/index.js",
+  "engines": {
+    "node": ">=20.10.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/index.js",
+    "dev": "tsx watch src/index.ts",
+    "deploy": "tsx src/deploy-commands.ts",
+    "deploy:prod": "node dist/deploy-commands.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "preview": "tsx src/previsualizar.ts",
+    "test": "node --import tsx --test \"src/pruebas/*.test.ts\""
+  },
+  "dependencies": {
+    "discord.js": "^14.16.3",
+    "dotenv": "^16.4.5"
+  },
+  "devDependencies": {
+    "@types/node": "^22.9.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.6.3"
+  }
+}

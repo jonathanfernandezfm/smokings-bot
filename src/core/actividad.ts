@@ -1,0 +1,289 @@
+import { randomBytes } from 'node:crypto';
+import type {
+  Actividad,
+  EntradaCola,
+  EstadoActividad,
+  Puesto,
+  Split,
+  TipoActividad,
+} from '../tipos.js';
+import { config } from '../config.js';
+import { ETIQUETAS_POR_DEFECTO } from '../tiposActividad.js';
+
+/** Estados en los que la actividad sigue viva y admite cambios de plantilla. */
+export const ESTADOS_ACTIVOS: EstadoActividad[] = ['abierta', 'llena', 'en_curso'];
+
+export function esActiva(a: Actividad): boolean {
+  return ESTADOS_ACTIVOS.includes(a.estado);
+}
+
+export function nuevoId(): string {
+  return randomBytes(6).toString('base64url');
+}
+
+export interface OpcionesCreacion {
+  tipo: TipoActividad;
+  guildId: string;
+  canalId: string;
+  liderId: string;
+  campos?: Partial<Actividad['campos']>;
+  descripcion?: string;
+  titulo?: string;
+}
+
+export function crearActividad(o: OpcionesCreacion): Actividad {
+  const { tipo } = o;
+  return {
+    id: nuevoId(),
+    tipoId: tipo.id,
+    titulo: o.titulo?.trim() || tipo.titulo,
+    emoji: tipo.emoji ?? '📋',
+    descripcion: o.descripcion ?? tipo.descripcion ?? '',
+    etiquetas: { ...ETIQUETAS_POR_DEFECTO, ...(tipo.etiquetas ?? {}) },
+    infoAbajo: tipo.infoAbajo ?? false,
+    guildId: o.guildId,
+    canalId: o.canalId,
+    mensajeId: '',
+    hiloId: '',
+    mensajePanelId: '',
+    liderId: o.liderId,
+    estado: 'abierta',
+    campos: {
+      hora: o.campos?.hora ?? tipo.campos.hora ?? '',
+      lugar: o.campos?.lugar ?? tipo.campos.lugar ?? '',
+      build: o.campos?.build ?? tipo.campos.build ?? '',
+      montura: o.campos?.montura ?? tipo.campos.montura ?? '',
+      info: o.campos?.info ?? tipo.campos.info ?? '',
+    },
+    puestos: tipo.puestos.map((p) => ({ ...p, ocupantes: [] })),
+    fill: [],
+    cola: [],
+    splits: [],
+    movimientos: [],
+    invitadoPingeado: false,
+    avisoLlenaEnviado: false,
+    ultimoPingTs: 0,
+    creadaTs: Date.now(),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Consultas
+// ---------------------------------------------------------------------------
+
+export function puesto(a: Actividad, puestoId: string): Puesto | undefined {
+  return a.puestos.find((p) => p.id === puestoId);
+}
+
+export function plazasTotales(a: Actividad): number {
+  return a.puestos.reduce((n, p) => n + p.cupo, 0);
+}
+
+export function plazasOcupadas(a: Actividad): number {
+  return a.puestos.reduce((n, p) => n + p.ocupantes.length, 0);
+}
+
+export function estaLlena(a: Actividad): boolean {
+  return plazasOcupadas(a) >= plazasTotales(a);
+}
+
+/** Puesto en el que está apuntado el usuario, si lo está. */
+export function puestoDe(a: Actividad, usuarioId: string): Puesto | undefined {
+  return a.puestos.find((p) => p.ocupantes.includes(usuarioId));
+}
+
+export function estaEnFill(a: Actividad, usuarioId: string): boolean {
+  return a.fill.includes(usuarioId);
+}
+
+export function estaEnCola(a: Actividad, usuarioId: string): boolean {
+  return a.cola.some((e) => e.usuarioId === usuarioId);
+}
+
+export function participa(a: Actividad, usuarioId: string): boolean {
+  return Boolean(puestoDe(a, usuarioId)) || estaEnFill(a, usuarioId) || estaEnCola(a, usuarioId);
+}
+
+/**
+ * Participantes con puesto asignado, sin duplicados. Ni FILL ni COLA cuentan:
+ * hasta que el líder los coloca no ocupan plaza.
+ */
+export function titulares(a: Actividad): string[] {
+  return [...new Set(a.puestos.flatMap((p) => p.ocupantes))];
+}
+
+/** Gente esperando sitio, para que el líder pueda colocarla a mano. */
+export function esperando(a: Actividad): { usuarioId: string; puestoId?: string }[] {
+  return [
+    ...a.fill.map((usuarioId) => ({ usuarioId })),
+    ...a.cola.map((e) => ({ usuarioId: e.usuarioId, puestoId: e.puestoId })),
+  ];
+}
+
+/** Resumen "faltan X" para los pings de refuerzo. */
+export function puestosLibres(a: Actividad): { puesto: Puesto; libres: number }[] {
+  return a.puestos
+    .map((p) => ({ puesto: p, libres: p.cupo - p.ocupantes.length }))
+    .filter((x) => x.libres > 0);
+}
+
+// ---------------------------------------------------------------------------
+// Mutaciones
+// ---------------------------------------------------------------------------
+
+export function anotarMovimiento(a: Actividad, texto: string): void {
+  a.movimientos.push({ ts: Date.now(), texto });
+  if (a.movimientos.length > 100) a.movimientos.splice(0, a.movimientos.length - 100);
+}
+
+export type ResultadoUnion =
+  | { ok: true; tipo: 'puesto'; puesto: Puesto; anterior?: string }
+  | { ok: true; tipo: 'fill'; posicion: number; anterior?: string }
+  | { ok: true; tipo: 'cola'; puesto: Puesto; posicion: number; anterior?: string }
+  | { ok: false; motivo: string };
+
+/** Quita al usuario de su puesto, de FILL y de la COLA. Devuelve de dónde salió. */
+export function quitar(a: Actividad, usuarioId: string): string | undefined {
+  let origen: string | undefined;
+  for (const p of a.puestos) {
+    const i = p.ocupantes.indexOf(usuarioId);
+    if (i !== -1) {
+      p.ocupantes.splice(i, 1);
+      origen = p.nombre;
+    }
+  }
+
+  const enFill = a.fill.indexOf(usuarioId);
+  if (enFill !== -1) {
+    a.fill.splice(enFill, 1);
+    origen ??= 'FILL';
+  }
+
+  const enCola = a.cola.findIndex((e) => e.usuarioId === usuarioId);
+  if (enCola !== -1) {
+    a.cola.splice(enCola, 1);
+    origen ??= 'COLA';
+  }
+
+  return origen;
+}
+
+/**
+ * Apunta al usuario donde pida:
+ *
+ * - `'fill'` → lista FILL (juega cualquier rol), sin límite y en cualquier momento.
+ * - un puesto con hueco → lo ocupa.
+ * - un puesto completo → entra en la COLA esperando ese puesto, sin límite.
+ */
+export function unirse(a: Actividad, usuarioId: string, puestoId: string): ResultadoUnion {
+  if (!esActiva(a)) return { ok: false, motivo: 'Esta actividad ya está cerrada.' };
+
+  if (puestoId === 'fill') {
+    if (estaEnFill(a, usuarioId)) return { ok: false, motivo: 'Ya estás en FILL.' };
+    const anterior = quitar(a, usuarioId);
+    a.fill.push(usuarioId);
+    anotarMovimiento(a, `<@${usuarioId}> entró en FILL`);
+    return { ok: true, tipo: 'fill', posicion: a.fill.length, anterior };
+  }
+
+  const p = puesto(a, puestoId);
+  if (!p) return { ok: false, motivo: 'Ese puesto ya no existe en esta actividad.' };
+  if (p.ocupantes.includes(usuarioId)) {
+    return { ok: false, motivo: `Ya estás apuntado como ${p.nombre}.` };
+  }
+
+  // Puesto completo: a la cola de ese puesto, sin límite de plazas.
+  if (p.ocupantes.length >= p.cupo) {
+    const yaEsperaba = a.cola.find((e) => e.usuarioId === usuarioId);
+    if (yaEsperaba?.puestoId === p.id) {
+      return { ok: false, motivo: `Ya estás en la cola de ${p.nombre}.` };
+    }
+    const anterior = quitar(a, usuarioId);
+    a.cola.push({ usuarioId, puestoId: p.id, ts: Date.now() });
+    anotarMovimiento(a, `<@${usuarioId}> entró en COLA para ${p.nombre}`);
+    return { ok: true, tipo: 'cola', puesto: p, posicion: a.cola.length, anterior };
+  }
+
+  const anterior = quitar(a, usuarioId);
+  p.ocupantes.push(usuarioId);
+  anotarMovimiento(a, `<@${usuarioId}> → ${p.nombre}`);
+  return { ok: true, tipo: 'puesto', puesto: p, anterior };
+}
+
+/** Saca al usuario de la actividad. */
+export function salir(a: Actividad, usuarioId: string): { ok: boolean; origen?: string } {
+  const origen = quitar(a, usuarioId);
+  if (!origen) return { ok: false };
+  anotarMovimiento(a, `<@${usuarioId}> salió de ${origen}`);
+  // Al liberarse una plaza la party deja de estar llena.
+  if (a.estado === 'llena' && !estaLlena(a)) {
+    a.estado = 'abierta';
+    a.avisoLlenaEnviado = false;
+  }
+  return { ok: true, origen };
+}
+
+/**
+ * A quién se le ofrece un hueco que acaba de quedar libre: primero a FILL
+ * (dijeron que juegan cualquier rol), y si no hay nadie, a la COLA.
+ */
+export function siguienteParaHueco(
+  a: Actividad,
+): { usuarioId: string; origen: 'fill' | 'cola' } | undefined {
+  const deFill = a.fill[0];
+  if (deFill) return { usuarioId: deFill, origen: 'fill' };
+  const deCola = a.cola[0];
+  return deCola ? { usuarioId: deCola.usuarioId, origen: 'cola' } : undefined;
+}
+
+/** Manda al usuario al final de su lista (FILL o COLA) y devuelve si estaba en alguna. */
+export function cederTurno(a: Actividad, usuarioId: string): boolean {
+  const enFill = a.fill.indexOf(usuarioId);
+  if (enFill !== -1) {
+    a.fill.splice(enFill, 1);
+    a.fill.push(usuarioId);
+    anotarMovimiento(a, `<@${usuarioId}> cedió su turno de FILL`);
+    return true;
+  }
+
+  const enCola = a.cola.findIndex((e) => e.usuarioId === usuarioId);
+  if (enCola !== -1) {
+    const [entrada] = a.cola.splice(enCola, 1);
+    a.cola.push(entrada!);
+    anotarMovimiento(a, `<@${usuarioId}> cedió su turno de COLA`);
+    return true;
+  }
+
+  return false;
+}
+
+export function registrarSplit(
+  a: Actividad,
+  datos: { total: number; personas: number; nota?: string; registradoPor: string },
+): Split {
+  const split: Split = {
+    id: nuevoId(),
+    total: datos.total,
+    personas: datos.personas,
+    porPersona: Math.floor(datos.total / datos.personas),
+    nota: datos.nota?.trim() || undefined,
+    registradoPor: datos.registradoPor,
+    ts: Date.now(),
+  };
+  a.splits.push(split);
+  anotarMovimiento(a, `Loot split registrado: ${split.total} entre ${split.personas}`);
+  return split;
+}
+
+export function totalSplits(a: Actividad): { total: number; porPersona: number } {
+  return a.splits.reduce(
+    (acc, s) => ({ total: acc.total + s.total, porPersona: acc.porPersona + s.porPersona }),
+    { total: 0, porPersona: 0 },
+  );
+}
+
+/** Recalcula el estado derivado (abierta ↔ llena) sin tocar estados manuales. */
+export function refrescarEstado(a: Actividad): void {
+  if (a.estado !== 'abierta' && a.estado !== 'llena') return;
+  a.estado = estaLlena(a) ? 'llena' : 'abierta';
+}

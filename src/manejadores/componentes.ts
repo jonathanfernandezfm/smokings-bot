@@ -1,0 +1,550 @@
+import {
+  MessageFlags,
+  type ButtonInteraction,
+  type Client,
+  type GuildMember,
+  type Interaction,
+  type MessageComponentInteraction,
+  type ModalSubmitInteraction,
+  type StringSelectMenuInteraction,
+  type UserSelectMenuInteraction,
+} from 'discord.js';
+import { config } from '../config.js';
+import { guardarActividad, obtener } from '../almacen.js';
+import type { Actividad } from '../tipos.js';
+import {
+  anotarMovimiento,
+  cederTurno,
+  esActiva,
+  esperando,
+  estaEnCola,
+  estaEnFill,
+  puesto,
+  puestoDe,
+  salir,
+  titulares,
+  unirse,
+} from '../core/actividad.js';
+import {
+  avisarPartyLlena,
+  cerrarActividad,
+  enviarAlHilo,
+  ofrecerHueco,
+  refrescar,
+} from '../core/publicar.js';
+import {
+  filaPingPuestos,
+  filaPuestoParaUsuario,
+  filasGestion,
+  modalEditarDatos,
+  modalEditarTexto,
+  modalSplit,
+  parseCid,
+} from '../core/componentes.js';
+import { renderPingRefuerzo, renderResumen } from '../core/render.js';
+import { MSG_SIN_PERMISO_GESTIONAR, puedeGestionar } from '../core/permisos.js';
+import { aplicarSplit } from '../comandos/split.js';
+import { parsearCantidad } from '../util/cantidades.js';
+import { conBloqueo } from '../util/cola.js';
+
+const EFIMERO = { flags: MessageFlags.Ephemeral } as const;
+const SIN_PING = { parse: [] as never[] };
+
+const MSG_NO_DISPONIBLE =
+  '⚠️ Esta actividad ya no está disponible (se ha borrado o el bot se reinició sin sus datos).';
+
+/** Acciones que no modifican la actividad: se atienden sin pasar por la cola. */
+const SIN_BLOQUEO = new Set([
+  'editar',
+  'texto',
+  'split',
+  'gestionar',
+  'estado',
+  'g_asignar',
+  'g_esperando',
+]);
+
+/** Acciones reservadas al líder de la actividad o al staff. */
+const ACCIONES_DE_LIDER = new Set([
+  'ping',
+  'pinginv',
+  'editar',
+  'texto',
+  'split',
+  'gestionar',
+  'iniciar',
+  'finalizar',
+  'cancelar',
+  'g_asignar',
+  'g_esperando',
+  'g_quitar',
+  'g_puesto',
+  'm_editar',
+  'm_texto',
+  'm_split',
+]);
+
+export async function manejarComponente(interaccion: Interaction): Promise<void> {
+  if (
+    !interaccion.isButton() &&
+    !interaccion.isStringSelectMenu() &&
+    !interaccion.isUserSelectMenu() &&
+    !interaccion.isModalSubmit()
+  ) {
+    return;
+  }
+
+  const datos = parseCid(interaccion.customId);
+  if (!datos) return;
+
+  const actividad = obtener(datos.actividadId);
+  if (!actividad) {
+    await responder(interaccion, MSG_NO_DISPONIBLE);
+    return;
+  }
+
+  const miembro = interaccion.member as GuildMember | null;
+  if (ACCIONES_DE_LIDER.has(datos.accion)) {
+    if (!miembro || !puedeGestionar(miembro, actividad)) {
+      await responder(interaccion, MSG_SIN_PERMISO_GESTIONAR);
+      return;
+    }
+  }
+
+  // Estas acciones solo abren interfaz (modal o panel efímero). No tocan
+  // estado, y showModal debe responder dentro de los 3 s de la interacción,
+  // así que no pueden quedarse esperando detrás de la cola.
+  if (SIN_BLOQUEO.has(datos.accion)) {
+    await despachar(interaccion, actividad, datos.accion, datos.extra);
+    return;
+  }
+
+  await conBloqueo(actividad.id, async () => {
+    // Releemos por si otra interacción encolada modificó la actividad.
+    const a = obtener(datos.actividadId);
+    if (!a) {
+      await responder(interaccion, MSG_NO_DISPONIBLE);
+      return;
+    }
+    await despachar(interaccion, a, datos.accion, datos.extra);
+  });
+}
+
+async function despachar(
+  interaccion: Interaction,
+  a: Actividad,
+  accion: string,
+  extra: string[],
+): Promise<void> {
+  switch (accion) {
+    // --- Panel del hilo (cualquiera) ---
+    case 'unirse':
+      return accionUnirse(interaccion as StringSelectMenuInteraction, a);
+    case 'salir':
+      return accionSalir(interaccion as ButtonInteraction, a);
+    // "Ver party" y "Refrescar" ya no se pintan en el panel, pero los paneles
+    // publicados antes del cambio siguen teniendo sus botones: los atendemos.
+    case 'estado':
+      return responder(interaccion, renderResumen(a));
+    case 'refrescar':
+      await refrescar(interaccion.client, a);
+      return responder(interaccion, '🔄 Actualizado.');
+    case 'reclamar':
+      return accionReclamar(interaccion as ButtonInteraction, a, extra[0] ?? '');
+    case 'ceder':
+      return accionCeder(interaccion as ButtonInteraction, a, extra[0] ?? '');
+
+    // --- Panel del líder ---
+    case 'ping':
+      return accionPing(interaccion as ButtonInteraction, a, false);
+    case 'pinginv':
+      return accionPing(interaccion as ButtonInteraction, a, true);
+    case 'editar':
+      await (interaccion as ButtonInteraction).showModal(modalEditarDatos(a));
+      return;
+    case 'texto':
+      await (interaccion as ButtonInteraction).showModal(modalEditarTexto(a));
+      return;
+    case 'split':
+      await (interaccion as ButtonInteraction).showModal(
+        modalSplit(a, Math.max(1, titulares(a).length)),
+      );
+      return;
+    case 'gestionar':
+      return accionGestionar(interaccion as ButtonInteraction, a);
+    case 'iniciar':
+      return accionIniciar(interaccion as ButtonInteraction, a);
+    case 'finalizar':
+      return accionCerrar(interaccion as ButtonInteraction, a, 'finalizada');
+    case 'cancelar':
+      return accionCerrar(interaccion as ButtonInteraction, a, 'cancelada');
+
+    // --- Gestión manual ---
+    case 'g_asignar':
+      return accionGestionAsignar(interaccion as UserSelectMenuInteraction, a);
+    case 'g_esperando':
+      return accionGestionAsignar(interaccion as StringSelectMenuInteraction, a);
+    case 'g_quitar':
+      return accionGestionQuitar(interaccion as UserSelectMenuInteraction, a);
+    case 'g_puesto':
+      return accionGestionPuesto(interaccion as StringSelectMenuInteraction, a, extra[0] ?? '');
+
+    // --- Modales ---
+    case 'm_editar':
+      return modalDatos(interaccion as ModalSubmitInteraction, a);
+    case 'm_texto':
+      return modalTexto(interaccion as ModalSubmitInteraction, a);
+    case 'm_split':
+      return modalRegistrarSplit(interaccion as ModalSubmitInteraction, a);
+
+    default:
+      return responder(interaccion, '❓ Acción desconocida.');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Apuntarse / salir
+// ---------------------------------------------------------------------------
+
+async function accionUnirse(i: StringSelectMenuInteraction, a: Actividad): Promise<void> {
+  const elegido = i.values[0]!;
+  await i.deferReply(EFIMERO);
+
+  if (!esActiva(a)) {
+    await i.editReply('⚠️ Esta actividad ya está cerrada.');
+    return;
+  }
+
+  // unirse() ya decide solo: puesto libre → lo ocupa; puesto lleno → COLA.
+  const r = unirse(a, i.user.id, elegido);
+  if (!r.ok) {
+    await i.editReply(`❌ ${r.motivo}`);
+    return;
+  }
+
+  await refrescar(i.client, a);
+  await avisarPartyLlena(i.client, a);
+
+  if (r.tipo === 'puesto') {
+    const cambio = r.anterior && r.anterior !== r.puesto.nombre ? ` (antes: ${r.anterior})` : '';
+    await i.editReply(`✅ Apuntado como **${r.puesto.emoji} ${r.puesto.nombre}**${cambio}.`);
+  } else if (r.tipo === 'cola') {
+    await i.editReply(
+      `⏳ **${r.puesto.nombre}** está completo. Estás en la **COLA** (#${r.posicion}); ` +
+        'te aviso en cuanto se libere.',
+    );
+  } else {
+    await i.editReply(
+      `🔁 Estás en **FILL** (#${r.posicion}): juegas cualquier rol y el líder te coloca.`,
+    );
+  }
+}
+
+async function accionSalir(i: ButtonInteraction, a: Actividad): Promise<void> {
+  await i.deferReply(EFIMERO);
+
+  const anterior = puestoDe(a, i.user.id);
+  const r = salir(a, i.user.id);
+  if (!r.ok) {
+    await i.editReply('ℹ️ No estabas apuntado en esta actividad.');
+    return;
+  }
+
+  await refrescar(i.client, a);
+  await i.editReply(`👋 Te he sacado de **${r.origen}**.`);
+
+  if (anterior) await ofrecerHueco(i.client, a, anterior.id);
+}
+
+async function accionReclamar(i: ButtonInteraction, a: Actividad, puestoId: string): Promise<void> {
+  await i.deferReply(EFIMERO);
+
+  const p = puesto(a, puestoId);
+  if (!p) {
+    await i.editReply('⚠️ Ese puesto ya no existe.');
+    return;
+  }
+  if (p.ocupantes.length >= p.cupo) {
+    await i.editReply(`😔 **${p.nombre}** ya lo ha cogido otra persona.`);
+    await desactivarBotones(i);
+    return;
+  }
+  if (!estaEnFill(a, i.user.id) && !estaEnCola(a, i.user.id)) {
+    await i.editReply(
+      'ℹ️ Este hueco es para quien esté en **FILL** o en la **COLA**. Apúntate en el panel del hilo.',
+    );
+    return;
+  }
+
+  const r = unirse(a, i.user.id, puestoId);
+  if (!r.ok) {
+    await i.editReply(`❌ ${r.motivo}`);
+    return;
+  }
+
+  await desactivarBotones(i);
+  await refrescar(i.client, a);
+  await avisarPartyLlena(i.client, a);
+  await i.editReply(`✅ Hueco ocupado: **${p.emoji} ${p.nombre}**.`);
+  await enviarAlHilo(i.client, a, {
+    content: `✅ <@${i.user.id}> entra como **${p.emoji} ${p.nombre}**.`,
+    allowedMentions: SIN_PING,
+  });
+}
+
+async function accionCeder(i: ButtonInteraction, a: Actividad, puestoId: string): Promise<void> {
+  await i.deferReply(EFIMERO);
+
+  // cederTurno sabe si estabas en FILL o en COLA y te manda al final de la tuya.
+  if (!cederTurno(a, i.user.id)) {
+    await i.editReply('ℹ️ No estás ni en FILL ni en la COLA.');
+    return;
+  }
+  guardarActividad(a);
+
+  await desactivarBotones(i);
+  await refrescar(i.client, a);
+  await i.editReply('👍 Vale, te dejo el último de tu lista.');
+
+  // Se lo ofrecemos al siguiente, salvo que sigas siendo tú (lista de uno).
+  const siguiente = a.fill[0] ?? a.cola[0]?.usuarioId;
+  if (siguiente && siguiente !== i.user.id) await ofrecerHueco(i.client, a, puestoId);
+}
+
+async function desactivarBotones(i: MessageComponentInteraction): Promise<void> {
+  await i.message.edit({ components: [] }).catch(() => undefined);
+}
+
+// ---------------------------------------------------------------------------
+// Panel del líder
+// ---------------------------------------------------------------------------
+
+async function accionPing(i: ButtonInteraction, a: Actividad, conInvitados: boolean): Promise<void> {
+  await i.deferReply(EFIMERO);
+
+  if (!esActiva(a)) {
+    await i.editReply('⚠️ Esta actividad ya está cerrada.');
+    return;
+  }
+
+  const restante = config.cooldownPingSegundos * 1000 - (Date.now() - a.ultimoPingTs);
+  if (restante > 0) {
+    await i.editReply(
+      `⏳ Espera **${Math.ceil(restante / 1000)}s** antes de volver a pingear (anti-spam).`,
+    );
+    return;
+  }
+
+  a.ultimoPingTs = Date.now();
+  if (conInvitados) a.invitadoPingeado = true;
+  guardarActividad(a);
+
+  const roles = conInvitados ? [config.rolMiembroId, config.rolInvitadoId] : [config.rolMiembroId];
+  const carga = {
+    content: renderPingRefuerzo(a, conInvitados),
+    components: filaPingPuestos(a),
+    allowedMentions: { roles },
+  };
+
+  const enviado = config.pingEnCanal
+    ? await enviarAlCanal(i.client, a, carga)
+    : await enviarAlHilo(i.client, a, carga);
+
+  await refrescar(i.client, a);
+  await i.editReply(
+    enviado
+      ? conInvitados
+        ? '📣 Ping enviado a la guild **y a los invitados**.'
+        : '🔔 Ping de refuerzo enviado.'
+      : '⚠️ No he podido enviar el ping (¿hilo borrado?).',
+  );
+}
+
+async function enviarAlCanal(
+  client: Client,
+  a: Actividad,
+  carga: Parameters<typeof enviarAlHilo>[2],
+): Promise<boolean> {
+  try {
+    const canal = await client.channels.fetch(a.canalId);
+    if (!canal?.isTextBased() || !('send' in canal)) return false;
+    await canal.send({
+      ...(carga as object),
+      reply: { messageReference: a.mensajeId, failIfNotExists: false },
+    } as never);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function accionIniciar(i: ButtonInteraction, a: Actividad): Promise<void> {
+  await i.deferReply(EFIMERO);
+  a.estado = 'en_curso';
+  guardarActividad(a);
+  await refrescar(i.client, a);
+
+  const gente = titulares(a);
+  await enviarAlHilo(i.client, a, {
+    content:
+      gente.length > 0
+        ? `▶️ **¡Entrad a la party!** ${gente.map((u) => `<@${u}>`).join(' ')}`
+        : '▶️ **Actividad iniciada** — nadie apuntado.',
+    allowedMentions: { users: gente.slice(0, 100) },
+  });
+
+  await i.editReply('▶️ En curso. Party avisada.');
+}
+
+async function accionCerrar(
+  i: ButtonInteraction,
+  a: Actividad,
+  estado: 'finalizada' | 'cancelada',
+): Promise<void> {
+  await i.deferReply(EFIMERO);
+  await cerrarActividad(i.client, a, estado);
+  await i.editReply(estado === 'finalizada' ? '✅ Finalizada.' : '❌ Cancelada.');
+}
+
+// ---------------------------------------------------------------------------
+// Gestión manual del líder
+// ---------------------------------------------------------------------------
+
+/**
+ * Nombres mostrados de quien está esperando, para que el desplegable no
+ * enseñe IDs. Quien ya no esté en el servidor se queda fuera del mapa.
+ */
+async function nombresDe(i: ButtonInteraction, ids: string[]): Promise<Map<string, string>> {
+  const nombres = new Map<string, string>();
+  if (!i.guild) return nombres;
+  for (const id of ids) {
+    const miembro = i.guild.members.cache.get(id) ?? (await i.guild.members.fetch(id).catch(() => null));
+    if (miembro) nombres.set(id, miembro.displayName);
+  }
+  return nombres;
+}
+
+async function accionGestionar(i: ButtonInteraction, a: Actividad): Promise<void> {
+  await i.deferReply(EFIMERO);
+  const nombres = await nombresDe(i, esperando(a).map((e) => e.usuarioId));
+  await i.editReply({
+    content: 'Elige a quién asignar o sacar:',
+    components: filasGestion(a, nombres),
+    allowedMentions: SIN_PING,
+  });
+}
+
+async function accionGestionAsignar(
+  i: UserSelectMenuInteraction | StringSelectMenuInteraction,
+  a: Actividad,
+): Promise<void> {
+  const usuarioId = i.values[0]!;
+  await i.reply({
+    content: `Elige el puesto para <@${usuarioId}>:`,
+    components: filaPuestoParaUsuario(a, usuarioId),
+    allowedMentions: SIN_PING,
+    ...EFIMERO,
+  });
+}
+
+async function accionGestionPuesto(
+  i: StringSelectMenuInteraction,
+  a: Actividad,
+  usuarioId: string,
+): Promise<void> {
+  await i.deferReply(EFIMERO);
+  const r = unirse(a, usuarioId, i.values[0]!);
+  if (!r.ok) {
+    await i.editReply(`❌ ${r.motivo}`);
+    return;
+  }
+  await refrescar(i.client, a);
+  await avisarPartyLlena(i.client, a);
+  const destino = r.tipo === 'puesto' ? r.puesto.nombre : `FILL (#${r.posicion})`;
+  await i.editReply(`✅ <@${usuarioId}> asignado a **${destino}**.`);
+}
+
+async function accionGestionQuitar(i: UserSelectMenuInteraction, a: Actividad): Promise<void> {
+  const usuarioId = i.values[0]!;
+  await i.deferReply(EFIMERO);
+
+  const anterior = puestoDe(a, usuarioId);
+  const r = salir(a, usuarioId);
+  if (!r.ok) {
+    await i.editReply(`ℹ️ <@${usuarioId}> no estaba apuntado.`);
+    return;
+  }
+  await refrescar(i.client, a);
+  await i.editReply(`✅ <@${usuarioId}> fuera de **${r.origen}**.`);
+  if (anterior) await ofrecerHueco(i.client, a, anterior.id);
+}
+
+// ---------------------------------------------------------------------------
+// Modales
+// ---------------------------------------------------------------------------
+
+async function modalDatos(i: ModalSubmitInteraction, a: Actividad): Promise<void> {
+  await i.deferReply(EFIMERO);
+  a.campos = {
+    hora: i.fields.getTextInputValue('hora').trim(),
+    lugar: i.fields.getTextInputValue('lugar').trim(),
+    build: i.fields.getTextInputValue('build').trim(),
+    montura: i.fields.getTextInputValue('montura').trim(),
+    info: i.fields.getTextInputValue('info').trim(),
+  };
+  anotarMovimiento(a, `<@${i.user.id}> editó los datos`);
+  guardarActividad(a);
+  await refrescar(i.client, a);
+  await i.editReply('✏️ Datos actualizados.');
+}
+
+async function modalTexto(i: ModalSubmitInteraction, a: Actividad): Promise<void> {
+  await i.deferReply(EFIMERO);
+  a.titulo = i.fields.getTextInputValue('titulo').trim() || a.titulo;
+  a.descripcion = i.fields.getTextInputValue('descripcion').trim();
+  anotarMovimiento(a, `<@${i.user.id}> editó el texto`);
+  guardarActividad(a);
+  await refrescar(i.client, a);
+  await i.editReply('📝 Texto actualizado.');
+}
+
+async function modalRegistrarSplit(i: ModalSubmitInteraction, a: Actividad): Promise<void> {
+  await i.deferReply(EFIMERO);
+
+  const bruto = i.fields.getTextInputValue('total').trim();
+  const total = parsearCantidad(bruto);
+  if (total === null || total <= 0) {
+    await i.editReply(
+      `❌ No entiendo la cantidad \`${bruto}\`. Prueba con \`30000000\`, \`30kk\`, \`30m\` o \`1.5b\`.`,
+    );
+    return;
+  }
+
+  const personas = Number.parseInt(i.fields.getTextInputValue('personas').trim(), 10);
+  if (!Number.isInteger(personas) || personas < 1 || personas > 200) {
+    await i.editReply('❌ El número de personas debe estar entre 1 y 200.');
+    return;
+  }
+
+  const texto = await aplicarSplit(i.client, a, {
+    total,
+    personas,
+    nota: i.fields.getTextInputValue('nota').trim() || undefined,
+    registradoPor: i.user.id,
+  });
+
+  await enviarAlHilo(i.client, a, { content: texto, allowedMentions: SIN_PING });
+  await i.editReply('💰 Loot split registrado y publicado en el hilo.');
+}
+
+// ---------------------------------------------------------------------------
+
+async function responder(i: Interaction, contenido: string): Promise<void> {
+  if (!i.isRepliable()) return;
+  const carga = { content: contenido, allowedMentions: SIN_PING, ...EFIMERO };
+  if (i.deferred || i.replied) {
+    await i.followUp(carga).catch(() => undefined);
+  } else {
+    await i.reply(carga).catch(() => undefined);
+  }
+}

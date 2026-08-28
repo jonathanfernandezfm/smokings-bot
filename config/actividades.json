@@ -1,0 +1,167 @@
+{
+  "_comentario": [
+    "Plantillas de actividad de SmoKings. Se pueden añadir/editar libremente sin tocar el código.",
+    "Escribe el texto en ASCII normal: el bot lo convierte a negrita Unicode al publicar",
+    "(desactivable con ESTILO_NEGRITA=false en el .env).",
+    "Campos por puesto: id (único), nombre, emoji, cupo (nº de plazas), descripcion, grupo (sección opcional)."
+  ],
+  "tipos": [
+    {
+      "id": "golpe",
+      "nombre": "Golpe Pelea",
+      "emoji": "💢",
+      "titulo": "/////////GOLPE💢PELEA/////////",
+      "descripcion": "Loot Split si hay alguna kill.",
+      "pingInvitadoInicial": false,
+      "campos": {
+        "hora": "00:00UTC",
+        "lugar": "HO/ BRECILIEN",
+        "build": "T8",
+        "montura": "RÁPIDA 125% + SPEED",
+        "info": "Full IP EMBOTELLADO"
+      },
+      "puestos": [
+        { "id": "caller", "nombre": "CALLER", "emoji": "👑", "cupo": 1, "descripcion": "Dirige la party" },
+        { "id": "healer", "nombre": "HEALER", "emoji": "☄️", "cupo": 1, "descripcion": "Curas" },
+        { "id": "stopper", "nombre": "STOPPER", "emoji": "⛓️", "cupo": 2, "descripcion": "Control / parada" },
+        { "id": "corta_cura", "nombre": "CORTA CURA", "emoji": "🩸", "cupo": 1, "descripcion": "Reduce curación enemiga" },
+        { "id": "dps_r", "nombre": "DPS R", "emoji": "🏹", "cupo": 2, "descripcion": "Daño a rango" }
+      ]
+    },
+    {
+      "id": "brawling",
+      "nombre": "Brawling Pelea",
+      "emoji": "🥊",
+      "titulo": "/////////BRAWLING🥊PELEA/////////",
+      "descripcion": "Loot Split si hay alguna kill.",
+      "pingInvitadoInicial": false,
+      "campos": {
+        "hora": "00:00UTC",
+        "lugar": "HO/ BRECILIEN",
+        "build": "T8 ⫷BRAWLING🥊P",
+        "montura": "RÁPIDA 125% + SPEED",
+        "info": "Full IP EMBOTELLADO"
+      },
+      "puestos": [
+        { "id": "caller", "nombre": "CALLER", "emoji": "👑", "cupo": 1, "descripcion": "Dirige la party" },
+        { "id": "healer", "nombre": "HEALER", "emoji": "☄️", "cupo": 1, "descripcion": "Curas" },
+        { "id": "soporte", "nombre": "SOPORTE", "emoji": "🔮", "cupo": 1, "descripcion": "Enigmático / utilidad" },
+        { "id": "corta_curas", "nombre": "CORTA CURAS", "emoji": "🩸", "cupo": 1, "descripcion": "Reduce curación enemiga" },
+        { "id": "dps_ejecutor", "nombre": "DPS EJECUTOR", "emoji": "☠️", "cupo": 1, "descripcion": "Remate del objetivo" },
+        { "id": "dps_rango", "nombre": "DPS RANGO", "emoji": "🏹", "cupo": 1, "descripcion": "Daño a distancia" },
+        { "id": "dps_aoe", "nombre": "DPS AOE", "emoji": "🪄", "cupo": 1, "descripcion": "Daño en área" }
+      ]
+    },
+    {
+      "id": "azu_dor",
+      "nombre": "Azu/Dor Pelea",
+      "emoji": "🪄",
+      "titulo": "////////////AZU/DOR PELEA////////////",
+      "descripcion": "Loot Split si hay alguna kill.\nFANTASÍA🪄",
+      "pingInvitadoInicial": true,
+      "campos": {
+        "hora": "00:00UTC",
+        "lugar": "HO/ BRECILIEN",
+        "build": "T8",
+        "montura": "CABALLO T6",
+        "info": "arma para subir lo de las que venga bien para peliar\nEMBOTELLADO"
+      },
+      "puestos": [
+        { "id": "caller", "nombre": "CALLER", "emoji": "👑", "cupo": 1, "descripcion": "Dirige la party" },
+        { "id": "healer", "nombre": "HEALER", "emoji": "☄️", "cupo": 1, "descripcion": "Curas" },
+        { "id": "soporte", "nombre": "SOPORTE", "emoji": "🔮", "cupo": 1, "descripcion": "Control / utilidad" },
+        { "id": "dps", "nombre": "DPS", "emoji": "🗡️", "cupo": 4, "descripcion": "Daño" }
+      ]
+    },
+    {
+      "id": "ava_skip",
+      "nombre": "Ava Skip",
+      "emoji": "🏛️",
+      "titulo": "////////////AVA SKIP////////////",
+      "descripcion": "BUFFO 10% DE FAMA",
+      "etiquetas": { "hora": "FECHA" },
+      "pingInvitadoInicial": true,
+      "campos": {
+        "hora": "00:00UTC",
+        "lugar": "BRIDGEWATCH PORTAL",
+        "build": "T7 ⫷BUFFO🏛️AVA",
+        "montura": "RÁPIDA + 120%",
+        "info": ""
+      },
+      "puestos": [
+        { "id": "tank", "nombre": "TANK", "emoji": "🛡️", "cupo": 1, "descripcion": "Aguanta y agrupa" },
+        { "id": "healer_principal", "nombre": "HEALER PRINCIPAL", "emoji": "☄️", "cupo": 1, "descripcion": "Curas principales" },
+        { "id": "healer_party", "nombre": "HEALER PARTY", "emoji": "☄️", "cupo": 1, "descripcion": "Curas de grupo" },
+        { "id": "putre", "nombre": "PUTRE", "emoji": "☠️", "cupo": 1, "descripcion": "Putrefacto" },
+        { "id": "enigmatico", "nombre": "ENIGMÁTICO", "emoji": "🔮", "cupo": 1, "descripcion": "Bastón enigmático" },
+        { "id": "dps_guardian", "nombre": "DPS (GUARDIAN)", "emoji": "🗡️", "cupo": 3, "descripcion": "Daño guardián" },
+        { "id": "dps_mana", "nombre": "DPS (MANA)", "emoji": "🗡️", "cupo": 2, "descripcion": "Daño maná" },
+        { "id": "ag_healer_party", "nombre": "HEALER PARTY", "emoji": "☄️", "cupo": 1, "grupo": "AGREGADOS", "descripcion": "Curas de grupo (agregados)" },
+        { "id": "ag_dps_guardian", "nombre": "DPS (GUARDIAN)", "emoji": "🗡️", "cupo": 3, "grupo": "AGREGADOS", "descripcion": "Daño guardián (agregados)" },
+        { "id": "ag_dps_mana", "nombre": "DPS (MANA)", "emoji": "🗡️", "cupo": 2, "grupo": "AGREGADOS", "descripcion": "Daño maná (agregados)" }
+      ]
+    },
+    {
+      "id": "azules_fama",
+      "nombre": "Azules Fama",
+      "emoji": "🔵",
+      "titulo": "////////////AZULES FAMA////////////",
+      "descripcion": "Loot Split si hay alguna kill.",
+      "pingInvitadoInicial": false,
+      "campos": {
+        "hora": "00:00UTC",
+        "lugar": "HO / BRECILIEN",
+        "build": "T7 / T6",
+        "montura": "CABALLO T5",
+        "info": ""
+      },
+      "puestos": [
+        { "id": "healer", "nombre": "HEALER", "emoji": "☄️", "cupo": 1, "descripcion": "Curas" },
+        { "id": "dps", "nombre": "DPS", "emoji": "🗡️", "cupo": 4, "descripcion": "Daño" }
+      ]
+    },
+    {
+      "id": "rastreo",
+      "nombre": "Rastreo",
+      "emoji": "🐺",
+      "titulo": "//////RASTREO//////",
+      "descripcion": "Loot Split.",
+      "pingInvitadoInicial": false,
+      "campos": {
+        "hora": "00:00UTC",
+        "lugar": "HO / BRECILIEN",
+        "build": "T8 ⫷Rastreo🐺",
+        "montura": "BLINDADOS",
+        "info": ""
+      },
+      "puestos": [
+        { "id": "tank", "nombre": "TANK", "emoji": "🛡️", "cupo": 1, "descripcion": "Aguanta y agrupa" },
+        { "id": "healer", "nombre": "HEALER", "emoji": "☄️", "cupo": 1, "descripcion": "Curas" },
+        { "id": "dps", "nombre": "DPS", "emoji": "🗡️", "cupo": 2, "descripcion": "Daño" }
+      ]
+    },
+    {
+      "id": "grupales",
+      "nombre": "Grupales 7.3",
+      "emoji": "🗺️",
+      "titulo": "//////GRUPALES//////",
+      "descripcion": "👨🏻‍⚖️OPCIONAL:\nRASTREO🐺 SI SOMOS 4\n\nGrupal 7.3🗺️ Loot Split.",
+      "etiquetas": { "info": "Info" },
+      "infoAbajo": true,
+      "pingInvitadoInicial": false,
+      "campos": {
+        "hora": "16:30UTC",
+        "lugar": "HO / BRIDGEWATCH PORTAL",
+        "build": "T8 ⫷GRUPALES🎺",
+        "montura": "GALLARDO",
+        "info": "a partir de dos grupales se hace Loot Split."
+      },
+      "puestos": [
+        { "id": "tank", "nombre": "TANK", "emoji": "🛡️", "cupo": 1, "descripcion": "Aguanta y agrupa" },
+        { "id": "healer", "nombre": "HEALER", "emoji": "☄️", "cupo": 1, "descripcion": "Curas" },
+        { "id": "shadow_caller", "nombre": "SHADOW CALLER", "emoji": "☠️", "cupo": 1, "descripcion": "Llamada de sombras" },
+        { "id": "dps", "nombre": "DPS", "emoji": "🗡️", "cupo": 2, "descripcion": "Daño" }
+      ]
+    }
+  ]
+}

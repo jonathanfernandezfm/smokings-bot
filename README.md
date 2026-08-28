@@ -130,8 +130,8 @@ En el propio mensaje de la actividad hay un desplegable de puestos:
 - Si te da igual el rol, elige **🔁 FILL**: puedes hacerlo en cualquier momento,
   esté la party llena o no, y es el líder quien te coloca desde **Gestionar party**.
 - **❌ Salirme** te borra. La composición está en ese mismo mensaje, que el bot
-  reescribe en cada cambio: no hay que refrescar nada.
-- **🧵 Ir al hilo** lleva a los avisos y a la gestión.
+  reescribe en cada cambio: no hay que refrescar nada. Al hilo se llega por el
+  enlace 🧵 del pie.
 
 Cuando alguien se cae, el bot avisa **solo al primero de la COLA de ese puesto**;
 a quien esté en FILL no se le avisa (para eso está el líder, que le coloca donde

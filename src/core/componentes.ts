@@ -96,16 +96,6 @@ export function filasAdmin(a: Actividad): ActionRowBuilder<ButtonBuilder>[] {
       .setStyle(ButtonStyle.Danger),
   );
 
-  if (a.mensajeId) {
-    fila2.addComponents(
-      new ButtonBuilder()
-        .setLabel('Ir a la actividad')
-        .setEmoji('📌')
-        .setStyle(ButtonStyle.Link)
-        .setURL(`https://discord.com/channels/${a.guildId}/${a.canalId}/${a.mensajeId}`),
-    );
-  }
-
   return [fila1, fila2];
 }
 
@@ -155,7 +145,7 @@ export function filasApuntarse(
 
   // Solo "Salirme": la composición está en este mismo mensaje (no hace falta
   // "Ver party") y el bot lo reescribe en cada cambio (no hace falta
-  // "Refrescar"). El enlace al hilo lleva a la gestión y a los avisos.
+  // "Refrescar"). Al hilo se llega por el enlace de la línea de estado.
   const botones = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder()
       .setCustomId(cid('salir', a.id))
@@ -163,16 +153,6 @@ export function filasApuntarse(
       .setEmoji('❌')
       .setStyle(ButtonStyle.Danger),
   );
-
-  if (a.hiloId) {
-    botones.addComponents(
-      new ButtonBuilder()
-        .setLabel('Ir al hilo')
-        .setEmoji('🧵')
-        .setStyle(ButtonStyle.Link)
-        .setURL(`https://discord.com/channels/${a.guildId}/${a.hiloId}`),
-    );
-  }
 
   return [
     new ActionRowBuilder<StringSelectMenuBuilder | ButtonBuilder>().addComponents(select),

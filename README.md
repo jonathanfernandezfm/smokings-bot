@@ -87,6 +87,8 @@ automático con `DESPLEGAR_AL_ARRANCAR=false`.
 | `/plantillas` | Cualquiera | Lista las plantillas configuradas. |
 | `/mis-actividades` | Cualquiera | Tus actividades abiertas como líder. |
 | `/recargar-plantillas` | Gestionar servidor | Recarga `config/actividades.json` sin reiniciar el bot. |
+| `/bandidos [hora] [lugar] [info]` | Líderes | Avisa al rol de facción del evento de bandidos. Solo es un ping: no abre hilo ni party. Por defecto **AHORA · Bridgewatch Royal · cualquier set o montura**. |
+| `/rol-bandidos poner|quitar|ver` | Gestionar servidor | Configura el rol de facción al que pinga `/bandidos`. |
 | `/reloj-utc activar|desactivar|estado` | Gestionar servidor | Convierte un canal de voz en un reloj UTC (`∎∳14:47 𝐔𝐓𝐂⌚`), bloqueado para que nadie entre. Ver [Reloj UTC](#reloj-utc). |
 
 `/split` y `/party` se ejecutan **dentro del hilo** de la actividad. Si solo

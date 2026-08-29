@@ -146,9 +146,21 @@ export interface RelojUtc {
   activadoTs: number;
 }
 
+/** Rol de facción al que se avisa del evento de bandidos. */
+export interface RolBandidos {
+  guildId: string;
+  /** Rol que se menciona en el aviso de `/bandidos`. */
+  rolId: string;
+  /** Quién lo configuró y cuándo, para poder responder al /rol-bandidos ver. */
+  definidoPor: string;
+  definidoTs: number;
+}
+
 export interface BaseDatos {
   version: number;
   actividades: Record<string, Actividad>;
   /** Configuración del reloj UTC, si hay alguno activo. */
   reloj?: RelojUtc;
+  /** Rol de facción configurado para los avisos de bandidos. */
+  bandidos?: RolBandidos;
 }

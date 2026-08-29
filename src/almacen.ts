@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
-import type { Actividad, BaseDatos, RelojUtc } from './tipos.js';
+import type { Actividad, BaseDatos, RelojUtc, RolBandidos } from './tipos.js';
 
-const VERSION = 3;
+const VERSION = 4;
 
 let db: BaseDatos = { version: VERSION, actividades: {} };
 let escrituraPendiente: NodeJS.Timeout | null = null;
@@ -18,6 +18,7 @@ function cargar(): void {
       version: VERSION,
       actividades: migrar(parseado.actividades ?? {}, parseado.version ?? VERSION),
       reloj: parseado.reloj,
+      bandidos: parseado.bandidos,
     };
   } catch (err) {
     const e = err as NodeJS.ErrnoException;
@@ -41,6 +42,8 @@ function cargar(): void {
  * lleno, así que todos los de `fill` se quedan como FILL y la cola nace vacía.
  *
  * v2 → v3: solo añade la clave `reloj` en la raíz. Las actividades no cambian.
+ *
+ * v3 → v4: igual con `bandidos` (el rol de facción del aviso de bandidos).
  */
 function migrar(actividades: Record<string, Actividad>, version: number): Record<string, Actividad> {
   if (version >= VERSION) return actividades;
@@ -141,6 +144,21 @@ export function guardarReloj(reloj: RelojUtc): void {
 
 export function borrarReloj(): void {
   delete db.reloj;
+  guardar();
+}
+
+/** Rol de facción al que avisa `/bandidos`, si está configurado. */
+export function obtenerRolBandidos(): RolBandidos | undefined {
+  return db.bandidos;
+}
+
+export function guardarRolBandidos(rol: RolBandidos): void {
+  db.bandidos = rol;
+  guardar();
+}
+
+export function borrarRolBandidos(): void {
+  delete db.bandidos;
   guardar();
 }
 

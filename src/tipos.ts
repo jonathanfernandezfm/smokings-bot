@@ -81,6 +81,52 @@ export interface Split {
   ts: number;
 }
 
+/** Personaje de Albion vinculado a un miembro de Discord. */
+export interface PersonajeAlbion {
+  /** Nombre exacto tal y como lo devuelve la API. */
+  nombre: string;
+  /** Id del personaje en la API de Albion. */
+  albionId: string;
+}
+
+/**
+ * Un kill o una muerte de la party durante la actividad. Solo guarda datos
+ * que vienen tal cual del evento de la API: nada estimado ni calculado.
+ */
+export interface EventoKb {
+  /** `EventId` de la API. Es la clave para no publicar dos veces lo mismo. */
+  id: number;
+  ts: number;
+  /** `BattleId`: los eventos de una misma pelea lo comparten. */
+  batallaId: number;
+  /** Visto desde la party: matamos ('kill') o nos mataron ('muerte'). */
+  tipo: 'kill' | 'muerte';
+  matador: string;
+  victima: string;
+  guildMatador?: string;
+  guildVictima?: string;
+  ipMatador: number;
+  ipVictima: number;
+  /** Arma de la víctima, cruda: "T6_2H_DUALCROSSBOW_HELL@1". */
+  armaVictima?: string;
+  /** `TotalVictimKillFame` del evento. */
+  fama: number;
+  /** Aporte de los miembros de la party que figuran en el evento. */
+  aporte: { nombre: string; dano: number; curacion: number }[];
+}
+
+/** Seguimiento del killboard de una actividad en curso. */
+export interface Killboard {
+  /**
+   * usuarioId de Discord → personaje resuelto, o `null` si el apodo no
+   * corresponde a ningún personaje. El `null` se guarda a propósito para no
+   * reintentar la búsqueda en cada tick.
+   */
+  personajes: Record<string, PersonajeAlbion | null>;
+  /** Eventos ya registrados, en orden de llegada y sin duplicados. */
+  eventos: EventoKb[];
+}
+
 /** Entrada del histórico de movimientos de la actividad. */
 export interface Movimiento {
   ts: number;
@@ -131,7 +177,11 @@ export interface Actividad {
   /** Último ping manual (ms) para el cooldown. */
   ultimoPingTs: number;
   creadaTs: number;
+  /** Momento en que se pulsó ▶️ Iniciar: principio de la ventana de sesión. */
+  iniciadaTs?: number;
   cerradaTs?: number;
+  /** Kills y muertes registrados mientras la actividad estuvo en curso. */
+  killboard?: Killboard;
 }
 
 /** Canal de voz que muestra la hora UTC en su nombre. */

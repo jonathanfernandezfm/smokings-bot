@@ -28,6 +28,24 @@ function num(nombre: string, porDefecto: number): number {
   return Number.isFinite(v) && v > 0 ? v : porDefecto;
 }
 
+/** Hosts de la API pública `gameinfo`, uno por servidor de juego. */
+const REGIONES = {
+  americas: 'https://gameinfo.albiononline.com',
+  europe: 'https://gameinfo-ams.albiononline.com',
+  asia: 'https://gameinfo-sgp.albiononline.com',
+} as const;
+
+export type Region = keyof typeof REGIONES;
+
+export function hostDeRegion(r: Region): string {
+  return REGIONES[r];
+}
+
+function region(nombre: string, porDefecto: Region): Region {
+  const v = opt(nombre).toLowerCase();
+  return v in REGIONES ? (v as Region) : porDefecto;
+}
+
 const ARCHIVADOS_VALIDOS = [60, 1440, 4320, 10080] as const;
 type Archivado = (typeof ARCHIVADOS_VALIDOS)[number];
 
@@ -94,6 +112,16 @@ export const config = {
   moneda: opt('MONEDA', 'plata'),
   /** Zona horaria mostrada en los pies de mensaje. */
   zonaHoraria: opt('ZONA_HORARIA', 'UTC'),
+
+  // --- Killboard de Albion ---
+  killboard: {
+    /** Publicar kills y muertes en el hilo mientras la actividad está en curso. */
+    activo: bool('KILLBOARD_ACTIVO', true),
+    /** Servidor donde juega la guild: europe, americas o asia. */
+    region: region('ALBION_REGION', 'europe'),
+    /** Cada cuántos segundos se consulta la API de Albion. */
+    intervaloSegundos: num('KILLBOARD_INTERVALO_SEGUNDOS', 60),
+  },
 
   // --- Colores de los embeds de estado ---
   colores: {

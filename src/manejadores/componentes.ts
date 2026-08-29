@@ -42,6 +42,7 @@ import {
   parseCid,
 } from '../core/componentes.js';
 import { renderPingRefuerzo, renderResumen } from '../core/render.js';
+import { comenzarSeguimiento } from '../core/killboard.js';
 import {
   MSG_SIN_PERMISO_CREAR,
   msgSinPermisoGestionar,
@@ -403,6 +404,14 @@ async function accionIniciar(i: ButtonInteraction, a: Actividad): Promise<void> 
         : '▶️ **Actividad iniciada** — nadie apuntado.',
     allowedMentions: { users: gente.slice(0, 100) },
   });
+
+  // El killboard se engancha ahora: fija la ventana de la sesión y resuelve
+  // los personajes. Si la API falla no debe impedir iniciar la actividad.
+  try {
+    await comenzarSeguimiento(i.client, a);
+  } catch (err) {
+    console.warn('[killboard] No he podido arrancar el seguimiento:', err);
+  }
 
   await i.editReply('▶️ En curso. Party avisada.');
 }

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { config } from './config.js';
 import type { Actividad, BaseDatos, RelojUtc, RolBandidos } from './tipos.js';
 
-const VERSION = 4;
+const VERSION = 5;
 
 let db: BaseDatos = { version: VERSION, actividades: {} };
 let escrituraPendiente: NodeJS.Timeout | null = null;
@@ -44,6 +44,10 @@ function cargar(): void {
  * v2 → v3: solo añade la clave `reloj` en la raíz. Las actividades no cambian.
  *
  * v3 → v4: igual con `bandidos` (el rol de facción del aviso de bandidos).
+ *
+ * v4 → v5: las actividades ganan `iniciadaTs` y `killboard`. Ambos son
+ * opcionales, así que no hay nada que rellenar: una actividad vieja
+ * simplemente no tiene killboard y el resumen no pinta esa sección.
  */
 function migrar(actividades: Record<string, Actividad>, version: number): Record<string, Actividad> {
   if (version >= VERSION) return actividades;

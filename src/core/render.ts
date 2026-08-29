@@ -4,6 +4,7 @@ import type { Actividad, EstadoActividad, Puesto } from '../tipos.js';
 import { formatear, formatearCorto } from '../util/cantidades.js';
 import { tituloLimpio } from '../util/estilo.js';
 import { plazasOcupadas, plazasTotales, puestosLibres, totalSplits } from './actividad.js';
+import { camposKillboard } from './renderKillboard.js';
 
 const LIMITE_MENSAJE = 2000;
 
@@ -288,6 +289,10 @@ export function embedResumen(a: Actividad, motivo?: string, conEnlace = true): E
   const fin = a.cerradaTs ?? Date.now();
   const duracion = duracionCorta(fin - a.creadaTs);
   if (duracion) embed.addFields({ name: '⏱️ Duración', value: duracion, inline: true });
+
+  // Histórico de la sesión: kills, muertes, batallas y fama. Solo sumas de lo
+  // que registró el killboard mientras la actividad estuvo en curso.
+  embed.addFields(...camposKillboard(a));
 
   embed.setTimestamp(fin);
   return embed;

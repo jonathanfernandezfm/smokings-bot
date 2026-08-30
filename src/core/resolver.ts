@@ -1,5 +1,5 @@
 import { MessageFlags } from 'discord.js';
-import type { ChatInputCommandInteraction } from 'discord.js';
+import type { AutocompleteInteraction, ChatInputCommandInteraction } from 'discord.js';
 import { obtener, porHilo, abiertasDe } from '../almacen.js';
 import type { Actividad } from '../tipos.js';
 
@@ -8,7 +8,9 @@ import type { Actividad } from '../tipos.js';
  * 1) el hilo desde el que se escribe, 2) el canal si es el mensaje principal,
  * 3) la única actividad abierta que lidera quien ejecuta el comando.
  */
-export function resolverActividad(interaccion: ChatInputCommandInteraction): Actividad | undefined {
+export function resolverActividad(
+  interaccion: ChatInputCommandInteraction | AutocompleteInteraction,
+): Actividad | undefined {
   const canalId = interaccion.channelId;
   const porCanal = porHilo(canalId) ?? obtener(canalId);
   if (porCanal) return porCanal;

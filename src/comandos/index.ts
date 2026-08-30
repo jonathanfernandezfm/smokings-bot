@@ -1,6 +1,6 @@
 import type { Comando } from './tipos.js';
 import { comandoActividad } from './actividad.js';
-import { comandoSplit } from './split.js';
+import { comandoBorrarSplit, comandoSplit } from './split.js';
 import { comandoReloj } from './reloj.js';
 import { comandoBandidos, comandoRolBandidos } from './bandidos.js';
 import {
@@ -14,6 +14,7 @@ import {
 export const comandos: Comando[] = [
   comandoActividad,
   comandoSplit,
+  comandoBorrarSplit,
   comandoParty,
   comandoApuntar,
   comandoPlantillas,

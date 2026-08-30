@@ -279,6 +279,16 @@ export function registrarSplit(
   return split;
 }
 
+/** Quita un reparto por su id. Devuelve el reparto borrado, o `undefined` si no estaba. */
+export function borrarSplit(a: Actividad, splitId: string): Split | undefined {
+  const indice = a.splits.findIndex((s) => s.id === splitId);
+  if (indice === -1) return undefined;
+
+  const [split] = a.splits.splice(indice, 1);
+  anotarMovimiento(a, `Loot split borrado: ${split!.total} entre ${split!.personas}`);
+  return split;
+}
+
 export function totalSplits(a: Actividad): { total: number; porPersona: number } {
   return a.splits.reduce(
     (acc, s) => ({ total: acc.total + s.total, porPersona: acc.porPersona + s.porPersona }),

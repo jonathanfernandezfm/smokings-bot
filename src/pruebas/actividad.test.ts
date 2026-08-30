@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
 import type { Actividad, TipoActividad } from '../tipos.js';
 import {
+  borrarSplit,
   cederTurno,
   crearActividad,
   esperando,
@@ -222,6 +223,20 @@ describe('loot splits', () => {
     const t = totalSplits(a);
     assert.equal(t.total, 40_000_000);
     assert.equal(t.porPersona, 4_285_714 + 2_000_000);
+  });
+
+  it('borra un reparto por id y recalcula el acumulado', () => {
+    const a = nueva();
+    const primero = registrarSplit(a, { total: 30_000_000, personas: 7, registradoPor: 'lider' });
+    registrarSplit(a, { total: 10_000_000, personas: 5, registradoPor: 'lider' });
+
+    const borrado = borrarSplit(a, primero.id);
+    assert.equal(borrado?.id, primero.id);
+    assert.equal(a.splits.length, 1);
+    assert.deepEqual(totalSplits(a), { total: 10_000_000, porPersona: 2_000_000 });
+
+    assert.equal(borrarSplit(a, primero.id), undefined);
+    assert.equal(a.splits.length, 1);
   });
 });
 

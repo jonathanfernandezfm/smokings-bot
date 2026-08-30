@@ -8,12 +8,20 @@
 import { EmbedBuilder, type APIEmbedField } from 'discord.js';
 import type { Actividad, EventoKb } from '../tipos.js';
 import { formatear } from '../util/cantidades.js';
-import { resumenKillboard, sinResolver } from '../albion/eventos.js';
+import { resumenKillboard, sinResolver, type FilaMiembro } from '../albion/eventos.js';
 
 const VERDE_KILL = 0x3ba55d;
 const ROJO_MUERTE = 0xed4245;
 /** Discord corta el valor de un campo a 1024 caracteres. */
 const LIMITE_CAMPO = 1024;
+/** Celdas de la barra de daño de la tabla por miembro. */
+const CELDAS_BARRA = 12;
+/** Filas de la tabla antes de resumir el resto en una línea. */
+const MAX_FILAS = 12;
+/** Puestos que se enseñan en cada KPI. */
+const TOP_KPI = 3;
+
+const MEDALLAS = ['🥇', '🥈', '🥉'] as const;
 
 /**
  * Deja legible el identificador crudo del arma sin traducirlo ni inventarlo:
@@ -87,6 +95,42 @@ function plural(n: number, singular: string, plural: string): string {
   return `**${n}** ${n === 1 ? singular : plural}`;
 }
 
+/** `🥇`, `🥈`, `🥉` y a partir de ahí el número, alineado a dos caracteres. */
+function posicion(i: number): string {
+  return MEDALLAS[i] ?? pad(String(i + 1), 2);
+}
+
+/** Barra proporcional al mejor de la tabla. Sin máximo (todo a cero) sale vacía. */
+function barra(valor: number, maximo: number): string {
+  const llenas = maximo > 0 ? Math.round((valor / maximo) * CELDAS_BARRA) : 0;
+  return '█'.repeat(llenas) + '░'.repeat(CELDAS_BARRA - llenas);
+}
+
+/**
+ * Un KPI: el podio de una métrica. Devuelve `null` si nadie tiene nada, para
+ * no pintar una columna de ceros (una party sin curador no enseña curación).
+ */
+function kpi(
+  nombre: string,
+  miembros: FilaMiembro[],
+  valor: (m: FilaMiembro) => number,
+  formato: (n: number) => string,
+): APIEmbedField | null {
+  const podio = miembros
+    .filter((m) => valor(m) > 0)
+    .sort((a, b) => valor(b) - valor(a))
+    .slice(0, TOP_KPI);
+  if (podio.length === 0) return null;
+
+  return {
+    name: nombre,
+    value: podio
+      .map((m, i) => `${MEDALLAS[i]} ${m.nombre.slice(0, 12)} · ${formato(valor(m))}`)
+      .join('\n'),
+    inline: true,
+  };
+}
+
 /**
  * Campos de killboard que se añaden al embed de resumen al finalizar. Devuelve
  * lista vacía si la actividad nunca llegó a seguirse.
@@ -118,24 +162,38 @@ export function camposKillboard(a: Actividad): APIEmbedField[] {
   );
 
   if (conAlgo.length > 0) {
-    const anchoNombre = Math.min(16, Math.max(...conAlgo.map((m) => m.nombre.length)));
-    const anchoDano = Math.max(...conAlgo.map((m) => formatear(m.dano).length));
-    const anchoCura = Math.max(...conAlgo.map((m) => formatear(m.curacion).length));
-    const filas = conAlgo.map(
-      (m) =>
-        `${m.nombre.slice(0, anchoNombre).padEnd(anchoNombre)} ` +
-        `${m.kills}K ${m.muertes}M  ` +
-        `${pad(formatear(m.dano), anchoDano)} dmg  ` +
-        `${pad(formatear(m.curacion), anchoCura)} heal`,
+    // Primero los tres podios, que es lo que se lee de un vistazo, y debajo la
+    // tabla completa para quien quiera el detalle.
+    campos.push(
+      ...[
+        kpi('⚔️ Más kills', conAlgo, (m) => m.kills, String),
+        kpi('🩸 Más daño', conAlgo, (m) => m.dano, formatear),
+        kpi('💚 Más curación', conAlgo, (m) => m.curacion, formatear),
+      ].filter((c): c is APIEmbedField => c !== null),
     );
+
+    const visibles = conAlgo.slice(0, MAX_FILAS);
+    const maxDano = Math.max(...visibles.map((m) => m.dano));
+    const anchoNombre = Math.min(14, Math.max(...visibles.map((m) => m.nombre.length)));
+    const anchoDano = Math.max(...visibles.map((m) => formatear(m.dano).length));
+
+    const filas = visibles.map(
+      (m, i) =>
+        `${posicion(i)} ${m.nombre.slice(0, anchoNombre).padEnd(anchoNombre)} ` +
+        `${m.kills}K·${m.muertes}M  ${barra(m.dano, maxDano)} ` +
+        `${pad(formatear(m.dano), anchoDano)}`,
+    );
+    const resto = conAlgo.length - visibles.length;
+    const cuerpo = `\`\`\`\n${filas.join('\n')}\n\`\`\``;
+
     campos.push({
-      name: '📊 Por miembro',
-      value: recortarCampo(`\`\`\`\n${filas.join('\n')}\n\`\`\``),
+      name: '📊 Rendimiento de la party',
+      value: recortarCampo(resto > 0 ? `${cuerpo}\n-# … y ${resto} más.` : cuerpo),
       inline: false,
     });
   } else if (r.kills === 0 && r.muertes === 0) {
     campos.push({
-      name: '📊 Por miembro',
+      name: '📊 Rendimiento de la party',
       value: '_Sin kills ni muertes durante la actividad._',
       inline: false,
     });
@@ -149,6 +207,16 @@ export function camposKillboard(a: Actividad): APIEmbedField[] {
         `${perdidos.map((u) => `<@${u}>`).join(' ')}\n` +
           '-# Su apodo de Discord no coincidía con ningún personaje de Albion.',
       ),
+      inline: false,
+    });
+  }
+
+  if (a.eventosTardios) {
+    campos.push({
+      name: '⏳ Actualizado',
+      value:
+        `-# ${a.eventosTardios} evento(s) llegaron después de cerrar (la API de Albion ` +
+        'reporta con retraso) y ya están contados.',
       inline: false,
     });
   }

@@ -78,6 +78,20 @@ async function desarchivar(hilo: ThreadChannel): Promise<void> {
 }
 
 /**
+ * Cierra el hilo de una actividad terminada: lo bloquea para que nadie siga
+ * escribiendo y, si ARCHIVAR_AL_CERRAR está encendido, lo archiva. El bloqueo
+ * es lo que lo deja cerrado de verdad: un hilo solo archivado se reabre en
+ * cuanto alguien escribe en él.
+ */
+async function cerrarHilo(hilo: ThreadChannel, motivo: string): Promise<void> {
+  if (!hilo.manageable) return;
+  await hilo.setLocked(true, motivo).catch(() => undefined);
+  if (config.archivarAlCerrar) {
+    await hilo.setArchived(true, motivo).catch(() => undefined);
+  }
+}
+
+/**
  * Publica el mensaje principal en el canal de actividades, abre el hilo y
  * deja dentro el panel para apuntarse.
  */
@@ -228,25 +242,64 @@ export async function ofrecerHueco(client: Client, a: Actividad, puestoId: strin
 }
 
 /**
- * Publica el resumen en el canal de historial. Devuelve si se pudo publicar:
- * es la copia que sobrevive al borrado, así que sin ella no borramos nada.
+ * Publica el resumen en el canal de historial. Devuelve el mensaje publicado:
+ * es la copia que sobrevive al borrado, así que sin ella no borramos nada, y
+ * además hay que poder reeditarla si llegan eventos tardíos.
  */
 async function publicarEnHistorial(
   client: Client,
   a: Actividad,
   motivo: string | undefined,
   conEnlace: boolean,
-): Promise<boolean> {
-  if (!config.canalHistorialId) return false;
+): Promise<Message | null> {
+  if (!config.canalHistorialId) return null;
   try {
     const canal = await client.channels.fetch(config.canalHistorialId);
-    if (!canal?.isTextBased() || !('send' in canal)) return false;
-    await canal.send({ embeds: [embedResumen(a, motivo, conEnlace)], allowedMentions: SIN_PING });
-    return true;
+    if (!canal?.isTextBased() || !('send' in canal)) return null;
+    return await canal.send({
+      embeds: [embedResumen(a, motivo, conEnlace)],
+      allowedMentions: SIN_PING,
+    });
   } catch (err) {
     console.error('[publicar] No he podido escribir en el canal de historial:', err);
-    return false;
+    return null;
   }
+}
+
+/**
+ * Repinta el resumen que ya está en el historial. Se usa cuando llegan kills
+ * tardíos: el resumen que se publicó al cerrar se queda corto y hay que
+ * ponerlo al día en su sitio, no publicar otro debajo.
+ */
+export async function reeditarResumenHistorial(client: Client, a: Actividad): Promise<void> {
+  if (!a.historial) return;
+  try {
+    const canal = await client.channels.fetch(a.historial.canalId);
+    if (!canal?.isTextBased() || !('messages' in canal)) return;
+    const mensaje = await canal.messages.fetch(a.historial.mensajeId);
+    await mensaje.edit({
+      embeds: [embedResumen(a, a.motivoCierre, false)],
+      allowedMentions: SIN_PING,
+    });
+  } catch (err) {
+    if (esErrorDeRecursoBorrado(err)) return;
+    console.error('[publicar] No he podido actualizar el resumen del historial:', err);
+  }
+}
+
+/**
+ * Deja la actividad en "recogida": el killboard la seguirá sondeando un rato
+ * para pillar los kills que la API reporta con retraso, y luego la cerrará del
+ * todo. Devuelve si se ha abierto. No tiene sentido en una actividad
+ * cancelada, ni sin killboard, ni sin un resumen en el historial que reeditar.
+ */
+function abrirRecogida(a: Actividad): boolean {
+  const margen = config.killboard.margenMinutos * 60_000;
+  const siguio = Object.keys(a.killboard?.personajes ?? {}).length > 0;
+  if (a.estado !== 'finalizada' || margen <= 0 || !siguio || !a.historial) return false;
+  a.recogidaHastaTs = (a.cerradaTs ?? Date.now()) + margen;
+  guardarActividad(a);
+  return true;
 }
 
 /**
@@ -254,7 +307,8 @@ async function publicarEnHistorial(
  * del canal —y con él su hilo— para que la lista de actividades solo tenga las
  * vivas; el resumen queda en el canal de historial. Si no hay historial donde
  * dejarlo (o BORRAR_AL_CERRAR está apagado), el mensaje se queda en su sitio
- * marcado como cerrado.
+ * marcado como cerrado. En cualquier caso el hilo acaba cerrado: o desaparece
+ * con el mensaje, o se bloquea (y archiva) para que nadie siga escribiendo.
  */
 export async function cerrarActividad(
   client: Client,
@@ -264,10 +318,16 @@ export async function cerrarActividad(
 ): Promise<void> {
   a.estado = estado;
   a.cerradaTs = Date.now();
+  a.motivoCierre = motivo;
   guardarActividad(a);
 
   const quiereBorrar = config.borrarAlCerrar;
-  const enHistorial = await publicarEnHistorial(client, a, motivo, !quiereBorrar);
+  const mensajeHistorial = await publicarEnHistorial(client, a, motivo, !quiereBorrar);
+  const enHistorial = mensajeHistorial !== null;
+  if (mensajeHistorial) {
+    a.historial = { canalId: mensajeHistorial.channelId, mensajeId: mensajeHistorial.id };
+    guardarActividad(a);
+  }
 
   if (quiereBorrar && !enHistorial) {
     console.warn(
@@ -279,12 +339,24 @@ export async function cerrarActividad(
   const mensaje = await obtenerMensajePrincipal(client, a);
 
   if (quiereBorrar && enHistorial) {
-    // Borrar el mensaje se lleva por delante su hilo: no hace falta archivarlo
+    // Borrar el mensaje se lleva por delante su hilo: no hace falta cerrarlo
     // ni limpiar el panel.
-    if (mensaje) await mensaje.delete().catch(() => undefined);
-    borrarActividad(a.id);
+    const borrado = mensaje ? await mensaje.delete().then(() => true, () => false) : false;
+    // Si el mensaje ya no estaba o no he podido borrarlo, el hilo puede seguir
+    // vivo sin actividad detrás: lo cierro a mano.
+    if (!borrado) {
+      const huerfano = await obtenerHilo(client, a).catch(() => null);
+      if (huerfano) await cerrarHilo(huerfano, `Actividad ${estado}`);
+    }
+    // Si se abre la recogida, la actividad se queda un rato más en el almacén
+    // para poder pillar los kills que la API todavía no ha publicado.
+    if (!abrirRecogida(a)) borrarActividad(a.id);
     return;
   }
+
+  // Sin borrado la actividad se queda donde estaba, pero igualmente abrimos la
+  // recogida para que el resumen del historial se ponga al día.
+  abrirRecogida(a);
 
   if (mensaje) {
     await mensaje.edit({
@@ -309,7 +381,5 @@ export async function cerrarActividad(
       .catch(() => undefined);
   }
 
-  if (config.archivarAlCerrar && hilo.manageable) {
-    await hilo.setArchived(true, `Actividad ${estado}`).catch(() => undefined);
-  }
+  await cerrarHilo(hilo, `Actividad ${estado}`);
 }

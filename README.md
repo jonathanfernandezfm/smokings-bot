@@ -82,12 +82,13 @@ automático con `DESPLEGAR_AL_ARRANCAR=false`.
 |---------|-------|----------|
 | `/actividad tipo:… [hora] [lugar] [build] [montura] [info] [titulo] [invitados]` | Líderes | Publica la actividad con el desplegable para apuntarse y abre el hilo con el panel de gestión. |
 | `/split cantidad:30kk [personas] [nota]` | Líder de la actividad | Registra un loot split. Si omites `personas`, usa los titulares de la party. Acepta `30000000`, `30.000.000`, `30kk`, `30m`, `1.5b`, `250k`. |
+| `/split-borrar reparto:…` | Líder de la actividad | Borra un loot split ya registrado. El desplegable lista los repartos de la actividad del hilo. |
 | `/party [publico]` | Cualquiera | Muestra la composición actual. |
 | `/apuntar usuario puesto` | Líder | Apunta, mueve o saca a alguien a mano. `puesto` admite también `fill` y `salir`. |
 | `/plantillas` | Cualquiera | Lista las plantillas configuradas. |
 | `/mis-actividades` | Cualquiera | Tus actividades abiertas como líder. |
 | `/recargar-plantillas` | Gestionar servidor | Recarga `config/actividades.json` sin reiniciar el bot. |
-| `/bandidos [hora] [lugar] [info]` | Líderes | Avisa al rol de facción del evento de bandidos. Solo es un ping: no abre hilo ni party. Por defecto **AHORA · Bridgewatch Royal · cualquier set o montura**. |
+| `/bandidos [hora] [lugar] [info]` | Líderes | Avisa al rol de facción del evento de bandidos. Solo es un ping: no abre hilo ni party. Por defecto **AHORA · Bridgewatch Royal · cualquier set o montura**. El aviso se borra solo pasada una hora (`BANDIDOS_VIDA_MINUTOS`), así que el canal no se llena de pings viejos. |
 | `/rol-bandidos poner|quitar|ver` | Gestionar servidor | Configura el rol de facción al que pinga `/bandidos`. |
 | `/reloj-utc activar|desactivar|estado` | Gestionar servidor | Convierte un canal de voz en un reloj UTC (`∎∳14:47 𝐔𝐓𝐂⌚`), bloqueado para que nadie entre. Ver [Reloj UTC](#reloj-utc). |
 
@@ -240,6 +241,29 @@ Para ver cómo queda una plantilla sin tocar Discord:
 npm run preview            # todas
 npm run preview grupales   # solo una
 ```
+
+---
+
+## Killboard de Albion
+
+Con `KILLBOARD_ACTIVO=true`, al pulsar **▶️ Iniciar** el bot resuelve el
+personaje de Albion de cada titular (a partir de su apodo de Discord) y publica
+en el hilo cada kill y cada muerte de la party. Al cerrar, el resumen del
+historial lleva los totales de la sesión, los podios de kills, daño y curación,
+y la tabla de rendimiento de todo el mundo.
+
+**La party puede rotar.** Cada sondeo mira quién ocupa puesto en ese momento:
+a quien entra se le empieza a contar desde que entra, y a quien se va se le deja
+de contar desde que se va. Lo que haga cada uno fuera de la actividad no entra
+en el killboard. Ojo: solo cuentan los **titulares**; a quien está en FILL o en
+la COLA no se le sigue hasta que el líder lo coloca en un puesto.
+
+**La API va tarde.** Albion publica los kills entre 5 y 15 minutos después de
+que ocurran, y no hay ninguna fuente pública más rápida: todos los killboards de
+terceros usan esta misma API. Por eso, al finalizar una actividad el bot sigue
+recogiendo durante `KILLBOARD_MARGEN_MINUTOS` (20 por defecto) y **reedita** el
+resumen del canal de historial cuando aparecen kills nuevos. Si ves un
+`⏳ Actualizado` al pie de un resumen, es justo eso.
 
 ---
 

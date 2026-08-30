@@ -16,6 +16,7 @@ import { config } from '../config.js';
 import { borrarRolBandidos, guardarRolBandidos, obtenerRolBandidos } from '../almacen.js';
 import { esStaff, puedeCrear } from '../core/permisos.js';
 import { obtenerCanalActividades } from '../core/publicar.js';
+import { programarBorrado } from '../core/avisos.js';
 import { EMOJI_CAMPO } from '../core/render.js';
 import { recortar } from '../util/estilo.js';
 
@@ -44,6 +45,8 @@ interface OpcionesAviso {
   lugar: string;
   info: string;
   autorId: string;
+  /** Momento en que el aviso se borrará solo, si es que se borra. */
+  caducaTs?: number;
 }
 
 /** Mensaje del aviso: título, las dos líneas de siempre y quién avisa. */
@@ -53,7 +56,11 @@ export function renderAvisoBandidos(o: OpcionesAviso): string {
 
   const lineas = [`<@&${o.rolId}> 🔔`, '## 🏴 BANDIDOS FACCIONES', campos.join('  ·  ')];
   if (o.info) lineas.push(`ℹ️ ${o.info}`);
-  lineas.push(`-# 📢 Aviso de <@${o.autorId}> · <t:${Math.floor(Date.now() / 1000)}:R>`);
+  const pie = [
+    `📢 Aviso de <@${o.autorId}> · <t:${Math.floor(Date.now() / 1000)}:R>`,
+    o.caducaTs ? `se borra <t:${Math.floor(o.caducaTs / 1000)}:R>` : null,
+  ].filter(Boolean);
+  lineas.push(`-# ${pie.join(' · ')}`);
 
   return lineas.join('\n').slice(0, 2000);
 }
@@ -97,12 +104,14 @@ export const comandoBandidos: Comando = {
       return;
     }
 
+    const msVida = config.bandidos.vidaAvisoMinutos * 60_000;
     const contenido = renderAvisoBandidos({
       rolId: rol.rolId,
       hora: recortar(interaccion.options.getString('hora') ?? HORA_POR_DEFECTO, 100),
       lugar: recortar(interaccion.options.getString('lugar') ?? LUGAR_POR_DEFECTO, 100),
       info: recortar(interaccion.options.getString('info') ?? INFO_POR_DEFECTO, 200),
       autorId: interaccion.user.id,
+      caducaTs: msVida > 0 ? Date.now() + msVida : undefined,
     });
 
     try {
@@ -112,6 +121,7 @@ export const comandoBandidos: Comando = {
         allowedMentions: { roles: [rol.rolId], users: [] },
       });
       ultimoAvisoTs = Date.now();
+      programarBorrado(canal.id, mensaje.id, msVida);
       await interaccion.editReply(
         `✅ Aviso de bandidos publicado para <@&${rol.rolId}>: ${mensaje.url}`,
       );

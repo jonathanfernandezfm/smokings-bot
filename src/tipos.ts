@@ -115,14 +115,37 @@ export interface EventoKb {
   aporte: { nombre: string; dano: number; curacion: number }[];
 }
 
+/** Tramo en el que un miembro estuvo en la party. Sin `hastaTs`, sigue dentro. */
+export interface Tramo {
+  desdeTs: number;
+  hastaTs?: number;
+}
+
+/** Ventana temporal de una sesión. Sin `hastaTs`, sigue abierta. */
+export interface Ventana {
+  desdeTs: number;
+  hastaTs?: number;
+}
+
+/**
+ * Un miembro seguido por el killboard. Se guardan los tramos porque la party
+ * rota: alguien se va y otro ocupa su sitio, y lo que hace cada uno solo
+ * cuenta mientras estuvo dentro.
+ */
+export interface MiembroSeguido {
+  /**
+   * `null` si el apodo no corresponde a ningún personaje. El `null` se guarda
+   * a propósito para no reintentar la búsqueda en cada tick.
+   */
+  personaje: PersonajeAlbion | null;
+  /** En orden cronológico. El último puede estar abierto. */
+  tramos: Tramo[];
+}
+
 /** Seguimiento del killboard de una actividad en curso. */
 export interface Killboard {
-  /**
-   * usuarioId de Discord → personaje resuelto, o `null` si el apodo no
-   * corresponde a ningún personaje. El `null` se guarda a propósito para no
-   * reintentar la búsqueda en cada tick.
-   */
-  personajes: Record<string, PersonajeAlbion | null>;
+  /** usuarioId de Discord → miembro seguido. */
+  personajes: Record<string, MiembroSeguido>;
   /** Eventos ya registrados, en orden de llegada y sin duplicados. */
   eventos: EventoKb[];
 }
@@ -182,6 +205,17 @@ export interface Actividad {
   cerradaTs?: number;
   /** Kills y muertes registrados mientras la actividad estuvo en curso. */
   killboard?: Killboard;
+  /** Motivo del cierre, para poder repintar el resumen más tarde. */
+  motivoCierre?: string;
+  /** Mensaje del resumen en el canal de historial, para reeditarlo. */
+  historial?: { canalId: string; mensajeId: string };
+  /**
+   * Hasta cuándo se siguen recogiendo eventos que la API reporta tarde. Al
+   * pasar este instante se cierra la recogida.
+   */
+  recogidaHastaTs?: number;
+  /** Cuántos eventos han entrado ya después del cierre. */
+  eventosTardios?: number;
 }
 
 /** Canal de voz que muestra la hora UTC en su nombre. */
@@ -206,6 +240,19 @@ export interface RolBandidos {
   definidoTs: number;
 }
 
+/**
+ * Mensaje con fecha de caducidad: el aviso de `/bandidos` se borra solo pasado
+ * un rato para no dejar pings viejos en el canal. Se persiste para que el
+ * borrado sobreviva a un reinicio.
+ */
+export interface AvisoTemporal {
+  id: string;
+  canalId: string;
+  mensajeId: string;
+  /** Momento a partir del cual hay que borrar el mensaje. */
+  borrarTs: number;
+}
+
 export interface BaseDatos {
   version: number;
   actividades: Record<string, Actividad>;
@@ -213,4 +260,6 @@ export interface BaseDatos {
   reloj?: RelojUtc;
   /** Rol de facción configurado para los avisos de bandidos. */
   bandidos?: RolBandidos;
+  /** Mensajes pendientes de borrarse solos (avisos de `/bandidos`). */
+  avisos?: AvisoTemporal[];
 }

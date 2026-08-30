@@ -28,6 +28,12 @@ function num(nombre: string, porDefecto: number): number {
   return Number.isFinite(v) && v > 0 ? v : porDefecto;
 }
 
+/** Como `num`, pero acepta el 0 (que en varias opciones significa "desactivado"). */
+function numOCero(nombre: string, porDefecto: number): number {
+  const v = Number(opt(nombre));
+  return Number.isFinite(v) && v >= 0 ? v : porDefecto;
+}
+
 /** Hosts de la API pública `gameinfo`, uno por servidor de juego. */
 const REGIONES = {
   americas: 'https://gameinfo.albiononline.com',
@@ -100,7 +106,10 @@ export const config = {
    * resumen en el canal de historial. Necesita CANAL_HISTORIAL_ID.
    */
   borrarAlCerrar: bool('BORRAR_AL_CERRAR', true),
-  /** Archivar el hilo al cerrar, cuando no se borra la actividad. */
+  /**
+   * Archivar el hilo al cerrarlo, cuando no se borra la actividad. El hilo se
+   * bloquea siempre; esto solo decide si además se archiva.
+   */
   archivarAlCerrar: bool('ARCHIVAR_AL_CERRAR', true),
   /** Avisar por MD al usuario cuando se le asigna un hueco desde la cola. */
   avisarPorMd: bool('AVISAR_POR_MD', true),
@@ -113,6 +122,12 @@ export const config = {
   /** Zona horaria mostrada en los pies de mensaje. */
   zonaHoraria: opt('ZONA_HORARIA', 'UTC'),
 
+  // --- Avisos de /bandidos ---
+  bandidos: {
+    /** Minutos que dura el aviso en el canal antes de borrarse solo. 0 = no se borra. */
+    vidaAvisoMinutos: numOCero('BANDIDOS_VIDA_MINUTOS', 60),
+  },
+
   // --- Killboard de Albion ---
   killboard: {
     /** Publicar kills y muertes en el hilo mientras la actividad está en curso. */
@@ -121,6 +136,12 @@ export const config = {
     region: region('ALBION_REGION', 'europe'),
     /** Cada cuántos segundos se consulta la API de Albion. */
     intervaloSegundos: num('KILLBOARD_INTERVALO_SEGUNDOS', 60),
+    /**
+     * Minutos que se siguen recogiendo eventos después de cerrar la actividad.
+     * La API de Albion reporta con 5-15 minutos de retraso, así que al cerrar
+     * todavía faltan kills por aparecer. 0 = no recoger nada.
+     */
+    margenMinutos: numOCero('KILLBOARD_MARGEN_MINUTOS', 20),
   },
 
   // --- Colores de los embeds de estado ---

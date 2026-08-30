@@ -1,9 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
-import type { Actividad, BaseDatos, RelojUtc, RolBandidos } from './tipos.js';
+import type { Actividad, AvisoTemporal, BaseDatos, RelojUtc, RolBandidos } from './tipos.js';
+import { migrarPersonajes } from './albion/eventos.js';
 
-const VERSION = 5;
+const VERSION = 6;
 
 let db: BaseDatos = { version: VERSION, actividades: {} };
 let escrituraPendiente: NodeJS.Timeout | null = null;
@@ -19,6 +20,7 @@ function cargar(): void {
       actividades: migrar(parseado.actividades ?? {}, parseado.version ?? VERSION),
       reloj: parseado.reloj,
       bandidos: parseado.bandidos,
+      avisos: parseado.avisos ?? [],
     };
   } catch (err) {
     const e = err as NodeJS.ErrnoException;
@@ -48,6 +50,11 @@ function cargar(): void {
  * v4 → v5: las actividades ganan `iniciadaTs` y `killboard`. Ambos son
  * opcionales, así que no hay nada que rellenar: una actividad vieja
  * simplemente no tiene killboard y el resumen no pinta esa sección.
+ *
+ * v5 → v6: aparecen los `avisos` en la raíz (mensajes que se borran solos) y
+ * el killboard pasa a guardar tramos de pertenencia por miembro. A los
+ * killboards viejos se les da un único tramo abierto desde el principio de la
+ * sesión, que es justo como se comportaban.
  */
 function migrar(actividades: Record<string, Actividad>, version: number): Record<string, Actividad> {
   if (version >= VERSION) return actividades;
@@ -59,6 +66,13 @@ function migrar(actividades: Record<string, Actividad>, version: number): Record
       delete (a as Partial<Actividad> & { fillCupo?: number }).fillCupo;
     }
   }
+  if (version < 6) {
+    for (const a of Object.values(actividades)) {
+      if (!a.killboard) continue;
+      a.killboard.personajes = migrarPersonajes(a.killboard.personajes, a.iniciadaTs ?? a.creadaTs);
+    }
+  }
+
   console.log(`[almacen] Datos migrados de la versión ${version} a la ${VERSION}.`);
   return actividades;
 }
@@ -163,6 +177,21 @@ export function guardarRolBandidos(rol: RolBandidos): void {
 
 export function borrarRolBandidos(): void {
   delete db.bandidos;
+  guardar();
+}
+
+/** Mensajes pendientes de borrarse solos. */
+export function avisosPendientes(): AvisoTemporal[] {
+  return db.avisos ?? [];
+}
+
+export function guardarAviso(aviso: AvisoTemporal): void {
+  db.avisos = [...(db.avisos ?? []), aviso];
+  guardar();
+}
+
+export function borrarAviso(id: string): void {
+  db.avisos = (db.avisos ?? []).filter((a) => a.id !== id);
   guardar();
 }
 

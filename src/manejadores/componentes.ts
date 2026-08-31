@@ -18,6 +18,7 @@ import {
   esActiva,
   esperando,
   estaEnColaDe,
+  promocionarCola,
   puesto,
   puestoDe,
   salir,
@@ -45,6 +46,7 @@ import { renderPingRefuerzo, renderResumen } from '../core/render.js';
 import { comenzarSeguimiento } from '../core/killboard.js';
 import {
   MSG_SIN_PERMISO_CREAR,
+  debeEsperarTurno,
   msgSinPermisoGestionar,
   puedeCrear,
   puedeGestionar,
@@ -57,6 +59,15 @@ import { conBloqueo } from '../util/cola.js';
 
 const EFIMERO = { flags: MessageFlags.Ephemeral } as const;
 const SIN_PING = { parse: [] as never[] };
+
+/** Explica el bloqueo de invitados sin que parezca un castigo: es un turno, no un veto. */
+function msgPrioridadGuild(nombrePuesto: string, cola: string): string {
+  return (
+    `🔒 De momento esta party es **prioridad guild**, así que **${nombrePuesto}** todavía no ` +
+    `es tuyo. ${cola} En cuanto el líder pulse **📣 Pingear invitados** los huecos se reparten ` +
+    'por orden de llegada, así que tu sitio en la cola cuenta.'
+  );
+}
 
 const MSG_NO_DISPONIBLE =
   '⚠️ Esta actividad ya no está disponible (se ha borrado o el bot se reinició sin sus datos).';
@@ -227,7 +238,9 @@ async function accionUnirse(i: StringSelectMenuInteraction, a: Actividad): Promi
   }
 
   // unirse() ya decide solo: puesto libre → lo ocupa; puesto lleno → COLA.
-  const r = unirse(a, i.user.id, elegido);
+  // `soloEspera` añade el tercer caso: invitado antes de que se abra a invitados.
+  const soloEspera = debeEsperarTurno(i.member as GuildMember | null, a);
+  const r = unirse(a, i.user.id, elegido, { soloEspera });
   if (!r.ok) {
     await i.editReply(`❌ ${r.motivo}`);
     return;
@@ -239,6 +252,14 @@ async function accionUnirse(i: StringSelectMenuInteraction, a: Actividad): Promi
   if (r.tipo === 'puesto') {
     const cambio = r.anterior && r.anterior !== r.puesto.nombre ? ` (antes: ${r.anterior})` : '';
     await i.editReply(`✅ Apuntado como **${r.puesto.emoji} ${r.puesto.nombre}**${cambio}.`);
+  } else if (r.tipo === 'cola' && r.causa === 'prioridad') {
+    const salida = r.anterior ? ` (te he sacado de **${r.anterior}**)` : '';
+    await i.editReply(
+      msgPrioridadGuild(
+        `${r.puesto.emoji} ${r.puesto.nombre}`,
+        `Te he apuntado en la **⏳ COLA** (#${r.posicion})${salida}.`,
+      ),
+    );
   } else if (r.tipo === 'cola') {
     await i.editReply(
       `⏳ **${r.puesto.nombre}** está completo. Estás en la **COLA** (#${r.posicion}); ` +
@@ -278,6 +299,14 @@ async function accionReclamar(i: ButtonInteraction, a: Actividad, puestoId: stri
   if (p.ocupantes.length >= p.cupo) {
     await i.editReply(`😔 **${p.nombre}** ya lo ha cogido otra persona.`);
     await desactivarBotones(i);
+    return;
+  }
+  // Un invitado sí puede estar en la cola antes del ping, pero no cobrarse el
+  // hueco: si no, se colaría por la puerta de atrás.
+  if (debeEsperarTurno(i.member as GuildMember | null, a)) {
+    await i.editReply(
+      msgPrioridadGuild(`${p.emoji} ${p.nombre}`, 'Sigues en la **⏳ COLA** donde estabas.'),
+    );
     return;
   }
   if (!estaEnColaDe(a, i.user.id, puestoId)) {
@@ -348,7 +377,14 @@ async function accionPing(i: ButtonInteraction, a: Actividad, conInvitados: bool
   }
 
   a.ultimoPingTs = Date.now();
-  if (conInvitados) a.invitadoPingeado = true;
+  // Abrir a invitados libera los puestos que se les estaban reservando: los
+  // reparte la cola por antigüedad, antes de pintar el ping, para que el
+  // "faltan X" y el desplegable salgan ya con los huecos que quedan de verdad.
+  let promocionados: ReturnType<typeof promocionarCola> = [];
+  if (conInvitados) {
+    a.invitadoPingeado = true;
+    promocionados = promocionarCola(a);
+  }
   guardarActividad(a);
 
   const roles = conInvitados ? [config.rolMiembroId, config.rolInvitadoId] : [config.rolMiembroId];
@@ -358,15 +394,31 @@ async function accionPing(i: ButtonInteraction, a: Actividad, conInvitados: bool
     allowedMentions: { roles },
   };
 
+  if (promocionados.length > 0) {
+    await enviarAlHilo(i.client, a, {
+      content: [
+        '⏳➡️✅ **Huecos repartidos por orden de llegada** al abrir a invitados:',
+        ...promocionados.map(
+          (x) => `• <@${x.usuarioId}> → **${x.puesto.emoji} ${x.puesto.nombre}**`,
+        ),
+      ].join('\n'),
+      allowedMentions: SIN_PING,
+    });
+  }
+
   const enviado = config.pingEnCanal
     ? await enviarAlCanal(i.client, a, carga)
     : await enviarAlHilo(i.client, a, carga);
 
   await refrescar(i.client, a);
+  await avisarPartyLlena(i.client, a);
+
+  const reparto =
+    promocionados.length > 0 ? ` Han entrado **${promocionados.length}** desde la cola.` : '';
   await i.editReply(
     enviado
       ? conInvitados
-        ? '📣 Ping enviado a la guild **y a los invitados**.'
+        ? `📣 Ping enviado a la guild **y a los invitados**.${reparto}`
         : '🔔 Ping de refuerzo enviado.'
       : '⚠️ No he podido enviar el ping (¿hilo borrado?).',
   );

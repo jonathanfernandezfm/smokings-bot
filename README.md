@@ -18,6 +18,7 @@ Todo el texto de cara al usuario está **en español** y reproduce el formato
 | Leer "x dps / x heal" y editar el mensaje        | La gente se apunta sola con un desplegable       |
 | Avisar de que falta gente                        | Botón **🔔 Repingear** (dice qué puestos faltan) |
 | Pingear a `@INVITADO` cuando no llega la guild   | Botón **📣 Pingear invitados**                    |
+| Guardar los sitios para la guild                 | Automático: los invitados esperan en la COLA     |
 | Vigilar cuándo se llena la party                 | El bot te menciona en el hilo al completarse     |
 | Buscar quién entra cuando alguien se cae         | Se ofrece el hueco al primero de la COLA         |
 | Calcular el reparto a mano                       | `/split 30kk 7` → queda registrado en el mensaje |
@@ -109,8 +110,10 @@ nada:
 
 - **🔔 Repingear** — vuelve a avisar diciendo exactamente qué falta
   (*"Faltan: 2× 🗡️ DPS · 1× ☄️ HEALER"*). Tiene cooldown anti-spam.
-- **📣 Pingear invitados** — añade `@INVITADO` al mensaje principal y lanza un
-  ping nuevo incluyendo a los invitados.
+- **📣 Pingear invitados** — añade `@INVITADO` al mensaje principal, lanza un
+  ping nuevo incluyendo a los invitados y **reparte los puestos libres entre los
+  invitados que estaban esperando**, por orden de llegada. Ver
+  [Prioridad de la guild](#prioridad-de-la-guild).
 - **✏️ Editar datos** — hora, lugar, build, montura e info.
 - **📝 Editar texto** — título y descripción.
 - **💰 Loot split** — registra un reparto sin salir del mensaje.
@@ -149,6 +152,24 @@ Las dos listas son **ilimitadas**.
 Al completarse la party, el bot avisa al líder en el hilo con una sola línea.
 
 ---
+
+## Prioridad de la guild
+
+Hasta que el líder pulsa **📣 Pingear invitados**, los puestos son de la guild:
+
+- Quien tiene `@INVITADO` **y no** `@SMOKINGS` puede apuntarse, pero va a la
+  **⏳ COLA** del puesto que elija aunque esté libre. FILL le sigue abierto.
+  Quien lleva los dos roles cuenta como miembro de la guild y entra normal.
+- Tampoco puede quedarse un hueco que se libere: el aviso de "se ha liberado
+  X" salta al primero de la cola que sí pueda cogerlo.
+- Al pulsar **📣 Pingear invitados** los puestos libres se reparten entre la
+  cola **por orden de llegada**, no por quién pulsa antes al ver el ping. El
+  bot anuncia en el hilo a quién ha colocado.
+- El líder no tiene esta limitación: desde **🧑‍🤝‍🧑 Gestionar party** coloca a
+  quien quiera en cualquier momento.
+
+Con `/actividad … invitados:true` (o `pingInvitadoInicial: true` en la
+plantilla) la actividad nace ya abierta a invitados y no hay prioridad.
 
 ## Reloj UTC
 
@@ -216,7 +237,8 @@ Detalles útiles:
 - `grupo` agrupa puestos bajo una sección aparte, como los `AGREGADOS` de Ava Skip.
 - `etiquetas` renombra las etiquetas de los campos (`HORA` → `FECHA`).
 - `infoAbajo: true` pone la línea `Info:` después de las líneas FILL/COLA (estilo Grupales).
-- `pingInvitadoInicial: true` incluye `@INVITADO` ya en la publicación.
+- `pingInvitadoInicial: true` incluye `@INVITADO` ya en la publicación y abre la
+  actividad a invitados desde el minuto cero (sin prioridad de guild).
 
 Tras editar el fichero, ejecuta `/recargar-plantillas` — no hace falta reiniciar.
 

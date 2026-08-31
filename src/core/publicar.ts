@@ -16,8 +16,8 @@ import {
   plazasOcupadas,
   plazasTotales,
   refrescarEstado,
-  siguienteParaHueco,
 } from './actividad.js';
+import { debeEsperarTurno } from './permisos.js';
 import { filasAdmin, filasApuntarse, filaReclamar } from './componentes.js';
 import { embedResumen, renderMensajePrincipal, renderPanel } from './render.js';
 import { nombreHilo, tituloLimpio } from '../util/estilo.js';
@@ -210,13 +210,39 @@ export async function avisarPartyLlena(client: Client, a: Actividad): Promise<vo
 }
 
 /**
- * Al quedar un hueco libre se avisa al primero de la COLA de ese puesto. FILL
- * no se toca: esa gente la coloca el líder a mano. No promociona
- * automáticamente: la persona confirma con un botón.
+ * Primero de la cola de ese puesto que pueda ocuparlo ya. Mientras no se haya
+ * pingeado a invitados los externos siguen en la cola pero no pueden cobrarse
+ * el hueco, así que ofrecérselo lo dejaría parado sin que nadie más pueda
+ * cogerlo.
+ */
+async function primeroQuePuedeEntrar(
+  client: Client,
+  a: Actividad,
+  puestoId: string,
+): Promise<string | undefined> {
+  const enCola = a.cola.filter((e) => e.puestoId === puestoId).map((e) => e.usuarioId);
+  if (enCola.length === 0 || a.invitadoPingeado) return enCola[0];
+
+  const guild = await client.guilds.fetch(a.guildId).catch(() => null);
+  if (!guild) return enCola[0];
+
+  for (const usuarioId of enCola) {
+    const miembro = await guild.members.fetch(usuarioId).catch(() => null);
+    // Si no se puede comprobar (se fue del server, API caída) no lo saltamos:
+    // el peor caso es el de siempre, que no llegue a reclamar el hueco.
+    if (!miembro || !debeEsperarTurno(miembro, a)) return usuarioId;
+  }
+  return undefined;
+}
+
+/**
+ * Al quedar un hueco libre se avisa al primero de la COLA de ese puesto que
+ * pueda cogerlo. FILL no se toca: esa gente la coloca el líder a mano. No
+ * promociona automáticamente: la persona confirma con un botón.
  */
 export async function ofrecerHueco(client: Client, a: Actividad, puestoId: string): Promise<void> {
   if (!esActiva(a)) return;
-  const candidato = siguienteParaHueco(a, puestoId);
+  const candidato = await primeroQuePuedeEntrar(client, a, puestoId);
   if (!candidato) return;
   const p = a.puestos.find((x) => x.id === puestoId);
   if (!p || p.ocupantes.length >= p.cupo) return;

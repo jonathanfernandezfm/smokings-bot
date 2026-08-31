@@ -26,6 +26,28 @@ export function puedeGestionar(miembro: GuildMember, actividad: Actividad): bool
   return miembro.id === actividad.liderId || esStaff(miembro);
 }
 
+/**
+ * Externo puro: tiene @INVITADO y no @SMOKINGS. Quien lleva los dos roles
+ * cuenta como miembro de la guild, que es lo que interesa: el rol de invitado
+ * a veces se queda puesto después de entrar en la guild.
+ */
+export function esInvitadoExterno(miembro: GuildMember): boolean {
+  return (
+    miembro.roles.cache.has(config.rolInvitadoId) && !miembro.roles.cache.has(config.rolMiembroId)
+  );
+}
+
+/**
+ * ¿Todavía no puede ocupar plaza? La guild tiene prioridad hasta que el líder
+ * pulsa "📣 Pingear invitados": antes de eso un invitado se apunta a la COLA o
+ * a FILL, pero no se queda un puesto libre. No afecta a la gestión manual del
+ * líder, que coloca a quien quiere cuando quiere.
+ */
+export function debeEsperarTurno(miembro: GuildMember | null, actividad: Actividad): boolean {
+  if (actividad.invitadoPingeado || !miembro) return false;
+  return esInvitadoExterno(miembro);
+}
+
 export const MSG_SIN_PERMISO_CREAR =
   '🚫 No tienes permiso para lanzar actividades. Pide a un oficial que te dé el rol de líder.';
 

@@ -1,6 +1,7 @@
 import './entorno.js';
 import assert from 'node:assert/strict';
 import { beforeEach, describe, it } from 'node:test';
+import type { GuildMember } from 'discord.js';
 import type { Actividad, TipoActividad } from '../tipos.js';
 import {
   borrarSplit,
@@ -8,7 +9,9 @@ import {
   crearActividad,
   esperando,
   estaLlena,
+  estaEnFill,
   plazasOcupadas,
+  promocionarCola,
   puestoDe,
   registrarSplit,
   refrescarEstado,
@@ -18,6 +21,8 @@ import {
   totalSplits,
   unirse,
 } from '../core/actividad.js';
+import { debeEsperarTurno, esInvitadoExterno } from '../core/permisos.js';
+import { config } from '../config.js';
 import { embedResumen, renderMensajePrincipal, renderPanel } from '../core/render.js';
 import { puestosDesdeTexto } from '../tiposActividad.js';
 
@@ -368,5 +373,149 @@ describe('puestos de la actividad personalizada', () => {
     assert.ok('error' in puestosDesdeTexto('   '));
     assert.ok('error' in puestosDesdeTexto('999'));
     assert.ok('error' in puestosDesdeTexto('40 DPS, 40 HEALER'));
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Prioridad de la guild sobre los invitados
+// ---------------------------------------------------------------------------
+
+/** Miembro de mentira: a `esInvitadoExterno` solo le hace falta el caché de roles. */
+function miembroCon(...roles: string[]): GuildMember {
+  return { roles: { cache: new Map(roles.map((r) => [r, r])) } } as unknown as GuildMember;
+}
+
+describe('quién cuenta como invitado', () => {
+  it('lo es quien tiene @INVITADO y no @SMOKINGS', () => {
+    assert.equal(esInvitadoExterno(miembroCon(config.rolInvitadoId)), true);
+  });
+
+  it('no lo es quien lleva los dos roles', () => {
+    assert.equal(esInvitadoExterno(miembroCon(config.rolInvitadoId, config.rolMiembroId)), false);
+  });
+
+  it('no lo es quien solo tiene @SMOKINGS ni quien no tiene ninguno', () => {
+    assert.equal(esInvitadoExterno(miembroCon(config.rolMiembroId)), false);
+    assert.equal(esInvitadoExterno(miembroCon()), false);
+  });
+
+  it('deja de esperar en cuanto se pingea a invitados', () => {
+    const a = nueva();
+    const invitado = miembroCon(config.rolInvitadoId);
+    assert.equal(debeEsperarTurno(invitado, a), true);
+    a.invitadoPingeado = true;
+    assert.equal(debeEsperarTurno(invitado, a), false);
+  });
+
+  it('sin miembro no bloquea nada', () => {
+    assert.equal(debeEsperarTurno(null, nueva()), false);
+  });
+});
+
+describe('apuntarse en espera (invitado antes del ping)', () => {
+  let a: Actividad;
+  beforeEach(() => {
+    a = nueva();
+  });
+
+  it('va a la COLA aunque el puesto esté libre', () => {
+    const r = unirse(a, 'inv', 'dps', { soloEspera: true });
+    assert.equal(r.ok, true);
+    assert.equal(r.tipo, 'cola');
+    assert.equal(r.causa, 'prioridad');
+    assert.equal(plazasOcupadas(a), 0, 'no ocupa plaza');
+    assert.equal(puestoDe(a, 'inv'), undefined);
+  });
+
+  it('FILL sigue abierto: ahí no se ocupa plaza', () => {
+    const r = unirse(a, 'inv', 'fill', { soloEspera: true });
+    assert.equal(r.ok, true);
+    assert.equal(r.tipo, 'fill');
+    assert.ok(estaEnFill(a, 'inv'));
+  });
+
+  it('la cola por puesto lleno se distingue de la cola por prioridad', () => {
+    unirse(a, 'u1', 'caller');
+    const r = unirse(a, 'u2', 'caller');
+    assert.equal(r.ok, true);
+    assert.equal(r.tipo, 'cola');
+    assert.equal(r.causa, 'lleno');
+  });
+
+  it('un miembro se lleva el puesto que el invitado no puede coger', () => {
+    unirse(a, 'inv', 'caller', { soloEspera: true });
+    const r = unirse(a, 'u1', 'caller');
+    assert.equal(r.ok, true);
+    assert.equal(r.tipo, 'puesto');
+    assert.equal(puestoDe(a, 'u1')?.id, 'caller');
+  });
+});
+
+describe('reparto de la cola al abrir a invitados', () => {
+  let a: Actividad;
+  beforeEach(() => {
+    a = nueva();
+  });
+
+  it('reparte los huecos por orden de llegada', () => {
+    unirse(a, 'inv1', 'dps', { soloEspera: true });
+    unirse(a, 'inv2', 'dps', { soloEspera: true });
+    unirse(a, 'inv3', 'dps', { soloEspera: true });
+
+    const promocionados = promocionarCola(a);
+    assert.deepEqual(
+      promocionados.map((x) => x.usuarioId),
+      ['inv1', 'inv2'],
+      'DPS tiene cupo 2: entran los dos primeros',
+    );
+    assert.equal(puestoDe(a, 'inv1')?.id, 'dps');
+    assert.equal(puestoDe(a, 'inv2')?.id, 'dps');
+    assert.equal(puestoDe(a, 'inv3'), undefined, 'el tercero se queda en la cola');
+    assert.equal(a.cola.length, 1);
+    assert.equal(a.cola[0]!.usuarioId, 'inv3');
+  });
+
+  it('respeta el turno cedido', () => {
+    unirse(a, 'inv1', 'caller', { soloEspera: true });
+    unirse(a, 'inv2', 'caller', { soloEspera: true });
+    cederTurno(a, 'inv1');
+
+    assert.deepEqual(
+      promocionarCola(a).map((x) => x.usuarioId),
+      ['inv2'],
+    );
+  });
+
+  it('no toca FILL: esa gente la coloca el líder', () => {
+    unirse(a, 'inv1', 'fill', { soloEspera: true });
+    assert.deepEqual(promocionarCola(a), []);
+    assert.ok(estaEnFill(a, 'inv1'));
+    assert.equal(plazasOcupadas(a), 0);
+  });
+
+  it('no saca a nadie de un puesto ya ocupado', () => {
+    unirse(a, 'u1', 'caller');
+    unirse(a, 'inv1', 'caller', { soloEspera: true });
+
+    assert.deepEqual(promocionarCola(a), []);
+    assert.equal(puestoDe(a, 'u1')?.id, 'caller');
+    assert.equal(a.cola.length, 1, 'el invitado sigue esperando su turno');
+  });
+
+  it('deja la party marcada como llena si el reparto la completa', () => {
+    unirse(a, 'u1', 'caller');
+    unirse(a, 'inv1', 'dps', { soloEspera: true });
+    unirse(a, 'inv2', 'dps', { soloEspera: true });
+
+    assert.equal(promocionarCola(a).length, 2);
+    assert.ok(estaLlena(a));
+    assert.equal(a.estado, 'llena');
+  });
+
+  it('no reparte nada en una actividad cerrada', () => {
+    unirse(a, 'inv1', 'dps', { soloEspera: true });
+    a.estado = 'cancelada';
+    assert.deepEqual(promocionarCola(a), []);
+    assert.equal(a.cola.length, 1);
   });
 });

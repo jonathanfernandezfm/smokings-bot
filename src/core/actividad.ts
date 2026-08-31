@@ -136,11 +136,33 @@ export function anotarMovimiento(a: Actividad, texto: string): void {
   if (a.movimientos.length > 100) a.movimientos.splice(0, a.movimientos.length - 100);
 }
 
+/**
+ * Por qué alguien acaba en la COLA: porque el puesto está lleno, o porque es
+ * un invitado y la guild todavía tiene prioridad. El mensaje que se le enseña
+ * cambia bastante entre un caso y otro.
+ */
+export type CausaEspera = 'lleno' | 'prioridad';
+
 export type ResultadoUnion =
   | { ok: true; tipo: 'puesto'; puesto: Puesto; anterior?: string }
   | { ok: true; tipo: 'fill'; posicion: number; anterior?: string }
-  | { ok: true; tipo: 'cola'; puesto: Puesto; posicion: number; anterior?: string }
+  | {
+      ok: true;
+      tipo: 'cola';
+      puesto: Puesto;
+      posicion: number;
+      causa: CausaEspera;
+      anterior?: string;
+    }
   | { ok: false; motivo: string };
+
+export interface OpcionesUnion {
+  /**
+   * El usuario aún no tiene derecho a plaza (invitado antes de que se pingee a
+   * invitados): aunque el puesto tenga hueco, va a la COLA de ese puesto.
+   */
+  soloEspera?: boolean;
+}
 
 /** Quita al usuario de su puesto, de FILL y de la COLA. Devuelve de dónde salió. */
 export function quitar(a: Actividad, usuarioId: string): string | undefined {
@@ -172,10 +194,15 @@ export function quitar(a: Actividad, usuarioId: string): string | undefined {
  * Apunta al usuario donde pida:
  *
  * - `'fill'` → lista FILL (juega cualquier rol), sin límite y en cualquier momento.
- * - un puesto con hueco → lo ocupa.
+ * - un puesto con hueco → lo ocupa, salvo `soloEspera`, que lo manda a la COLA.
  * - un puesto completo → entra en la COLA esperando ese puesto, sin límite.
  */
-export function unirse(a: Actividad, usuarioId: string, puestoId: string): ResultadoUnion {
+export function unirse(
+  a: Actividad,
+  usuarioId: string,
+  puestoId: string,
+  opciones: OpcionesUnion = {},
+): ResultadoUnion {
   if (!esActiva(a)) return { ok: false, motivo: 'Esta actividad ya está cerrada.' };
 
   if (puestoId === 'fill') {
@@ -192,8 +219,11 @@ export function unirse(a: Actividad, usuarioId: string, puestoId: string): Resul
     return { ok: false, motivo: `Ya estás apuntado como ${p.nombre}.` };
   }
 
-  // Puesto completo: a la cola de ese puesto, sin límite de plazas.
-  if (p.ocupantes.length >= p.cupo) {
+  // Sin sitio, o con sitio pero sin turno todavía: a la cola de ese puesto,
+  // sin límite de plazas. Que esté lleno manda sobre la prioridad, porque es
+  // el motivo que seguirá siendo cierto después de pingear a invitados.
+  const lleno = p.ocupantes.length >= p.cupo;
+  if (lleno || opciones.soloEspera) {
     const yaEsperaba = a.cola.find((e) => e.usuarioId === usuarioId);
     if (yaEsperaba?.puestoId === p.id) {
       return { ok: false, motivo: `Ya estás en la cola de ${p.nombre}.` };
@@ -204,7 +234,8 @@ export function unirse(a: Actividad, usuarioId: string, puestoId: string): Resul
     // La posición es dentro de la cola de ESE puesto: es la que decide quién
     // recibe el aviso cuando se libere.
     const posicion = a.cola.filter((e) => e.puestoId === p.id).length;
-    return { ok: true, tipo: 'cola', puesto: p, posicion, anterior };
+    const causa: CausaEspera = lleno ? 'lleno' : 'prioridad';
+    return { ok: true, tipo: 'cola', puesto: p, posicion, causa, anterior };
   }
 
   const anterior = quitar(a, usuarioId);
@@ -259,6 +290,36 @@ export function cederTurno(a: Actividad, usuarioId: string): boolean {
   }
 
   return false;
+}
+
+/**
+ * Mete en su puesto a todos los de la COLA que ahora tengan hueco, en orden de
+ * llegada, y devuelve a quién ha colocado. `a.cola` ya está en orden FIFO
+ * (`push` al apuntarse, al final del array al ceder turno), así que recorrer el
+ * array es recorrer la cola.
+ *
+ * Se usa al abrir la actividad a invitados: los que llevaban rato esperando su
+ * puesto entran por antigüedad, en vez de ganárselo quien esté más rápido
+ * pulsando el desplegable del ping. FILL no entra en el reparto: esa gente no
+ * pidió un puesto concreto y la coloca el líder a mano.
+ */
+export function promocionarCola(a: Actividad): { usuarioId: string; puesto: Puesto }[] {
+  if (!esActiva(a)) return [];
+
+  const promocionados: { usuarioId: string; puesto: Puesto }[] = [];
+  // Copia: `quitar` va vaciando `a.cola` según colocamos a cada uno.
+  for (const entrada of [...a.cola]) {
+    const p = puesto(a, entrada.puestoId);
+    if (!p || p.ocupantes.length >= p.cupo || p.ocupantes.includes(entrada.usuarioId)) continue;
+
+    quitar(a, entrada.usuarioId);
+    p.ocupantes.push(entrada.usuarioId);
+    anotarMovimiento(a, `<@${entrada.usuarioId}> → ${p.nombre} (desde la COLA)`);
+    promocionados.push({ usuarioId: entrada.usuarioId, puesto: p });
+  }
+
+  refrescarEstado(a);
+  return promocionados;
 }
 
 export function registrarSplit(

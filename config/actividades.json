@@ -162,6 +162,45 @@
         { "id": "shadow_caller", "nombre": "SHADOW CALLER", "emoji": "☠️", "cupo": 1, "descripcion": "Llamada de sombras" },
         { "id": "dps", "nombre": "DPS", "emoji": "🗡️", "cupo": 2, "descripcion": "Daño" }
       ]
+    },
+    {
+      "id": "dragones_5",
+      "nombre": "Dragones (5)",
+      "emoji": "🐉",
+      "titulo": "//////DRAGONES🐉//////",
+      "descripcion": "Expansión dragón. Loot Split si hay alguna kill.",
+      "pingInvitadoInicial": false,
+      "campos": {
+        "hora": "00:00UTC",
+        "lugar": "HO / BRECILIEN",
+        "build": "T8",
+        "montura": "RÁPIDA 125% + SPEED",
+        "info": ""
+      },
+      "puestos": [
+        { "id": "caller", "nombre": "CALLER", "emoji": "👑", "cupo": 1, "descripcion": "Dirige la party" },
+        { "id": "healer", "nombre": "HEALER", "emoji": "☄️", "cupo": 1, "descripcion": "Curas" },
+        { "id": "dps", "nombre": "DPS", "emoji": "🗡️", "cupo": 3, "descripcion": "Daño" }
+      ]
+    },
+    {
+      "id": "dragones_3",
+      "nombre": "Dragones (3)",
+      "emoji": "🐉",
+      "titulo": "//////DRAGONES🐉//////",
+      "descripcion": "Expansión dragón. Loot Split si hay alguna kill.",
+      "pingInvitadoInicial": false,
+      "campos": {
+        "hora": "00:00UTC",
+        "lugar": "HO / BRECILIEN",
+        "build": "T8",
+        "montura": "RÁPIDA 125% + SPEED",
+        "info": ""
+      },
+      "puestos": [
+        { "id": "healer", "nombre": "HEALER", "emoji": "☄️", "cupo": 1, "descripcion": "Curas" },
+        { "id": "dps", "nombre": "DPS", "emoji": "🗡️", "cupo": 2, "descripcion": "Daño" }
+      ]
     }
   ]
 }

@@ -135,19 +135,22 @@ En el propio mensaje de la actividad hay un desplegable de puestos:
 - Si el puesto está **completo**, entras en la **⏳ COLA de ese puesto** y el bot
   te avisa en cuanto se libere.
 - Si te da igual el rol, elige **🔁 FILL**: puedes hacerlo en cualquier momento,
-  esté la party llena o no, y es el líder quien te coloca desde **Gestionar party**.
+  esté la party llena o no. Reservas una plaza libre sin elegir rol y el líder
+  te coloca desde **Gestionar party**.
 - **❌ Salirme** te borra. La composición está en ese mismo mensaje, que el bot
   reescribe en cada cambio: no hay que refrescar nada. Al hilo se llega por el
   enlace 🧵 del pie.
 
-Cuando alguien se cae, el bot avisa **solo al primero de la COLA de ese puesto**;
-a quien esté en FILL no se le avisa (para eso está el líder, que le coloca donde
-haga falta). Se ofrece con dos botones: **✅ Ocupar el hueco** o **⏭️ Paso, que
-entre otro** (te manda al final de la cola y se lo ofrece al siguiente).
+Cuando alguien se cae, el hueco queda reservado primero para FILL y el líder
+coloca a esa persona donde haga falta. Solo si sobra capacidad se avisa al
+primero de la COLA de ese puesto. Se ofrece con dos botones: **✅ Ocupar el
+hueco** o **⏭️ Paso, que entre otro** (te manda al final de la cola y se lo
+ofrece al siguiente).
 
-Ni FILL ni COLA cuentan como plaza cubierta: no llenan la party, no se les
-pingea al iniciar y no entran en el nº de personas sugerido del loot split.
-Las dos listas son **ilimitadas**.
+FILL cuenta como plaza reservada y puede completar la capacidad de la party;
+COLA no. Ninguna de las dos listas convierte a alguien en titular: hasta que el
+líder le asigne un puesto no se le pingea al iniciar ni entra en el nº de
+personas sugerido del loot split. Las dos listas son **ilimitadas**.
 
 Al completarse la party, el bot avisa al líder en el hilo con una sola línea.
 
@@ -158,7 +161,8 @@ Al completarse la party, el bot avisa al líder en el hilo con una sola línea.
 Hasta que el líder pulsa **📣 Pingear invitados**, los puestos son de la guild:
 
 - Quien tiene `@INVITADO` **y no** `@SMOKINGS` puede apuntarse, pero va a la
-  **⏳ COLA** del puesto que elija aunque esté libre. FILL le sigue abierto.
+  **⏳ COLA** del puesto que elija aunque esté libre. FILL le sigue abierto y
+  reserva capacidad genérica.
   Quien lleva los dos roles cuenta como miembro de la guild y entra normal.
 - Tampoco puede quedarse un hueco que se libere: el aviso de "se ha liberado
   X" salta al primero de la cola que sí pueda cogerlo.

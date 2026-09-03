@@ -83,8 +83,22 @@ export function plazasOcupadas(a: Actividad): number {
   return a.puestos.reduce((n, p) => n + p.ocupantes.length, 0);
 }
 
+/**
+ * Plazas ya comprometidas por titulares o por reservas genéricas de FILL.
+ * La exclusión permite convertir la plaza actual de alguien en otro destino
+ * sin que su propia reserva haga parecer que no queda sitio.
+ */
+export function plazasComprometidas(a: Actividad, excluirUsuarioId?: string): number {
+  const ocupadas = a.puestos.reduce(
+    (n, p) => n + p.ocupantes.filter((u) => u !== excluirUsuarioId).length,
+    0,
+  );
+  const reservadas = a.fill.filter((u) => u !== excluirUsuarioId).length;
+  return Math.min(plazasTotales(a), ocupadas + reservadas);
+}
+
 export function estaLlena(a: Actividad): boolean {
-  return plazasOcupadas(a) >= plazasTotales(a);
+  return plazasComprometidas(a) >= plazasTotales(a);
 }
 
 /** Puesto en el que está apuntado el usuario, si lo está. */
@@ -194,8 +208,8 @@ export function quitar(a: Actividad, usuarioId: string): string | undefined {
  * Apunta al usuario donde pida:
  *
  * - `'fill'` → lista FILL (juega cualquier rol), sin límite y en cualquier momento.
- * - un puesto con hueco → lo ocupa, salvo `soloEspera`, que lo manda a la COLA.
- * - un puesto completo → entra en la COLA esperando ese puesto, sin límite.
+ * - un puesto con hueco y plaza no reservada → lo ocupa, salvo `soloEspera`.
+ * - un puesto completo o cuya plaza está reservada → entra en la COLA.
  */
 export function unirse(
   a: Actividad,
@@ -222,7 +236,9 @@ export function unirse(
   // Sin sitio, o con sitio pero sin turno todavía: a la cola de ese puesto,
   // sin límite de plazas. Que esté lleno manda sobre la prioridad, porque es
   // el motivo que seguirá siendo cierto después de pingear a invitados.
-  const lleno = p.ocupantes.length >= p.cupo;
+  const lleno =
+    p.ocupantes.length >= p.cupo ||
+    plazasComprometidas(a, usuarioId) >= plazasTotales(a);
   if (lleno || opciones.soloEspera) {
     const yaEsperaba = a.cola.find((e) => e.usuarioId === usuarioId);
     if (yaEsperaba?.puestoId === p.id) {
@@ -259,10 +275,11 @@ export function salir(a: Actividad, usuarioId: string): { ok: boolean; origen?: 
 
 /**
  * A quién se le ofrece un hueco que acaba de quedar libre: al primero de la
- * COLA **de ese puesto**. FILL no recibe avisos: quien está ahí dijo que juega
- * cualquier rol, así que lo coloca el líder desde "Gestionar party".
+ * COLA **de ese puesto**, siempre que FILL no tenga reservada esa capacidad.
+ * El líder coloca a FILL manualmente desde "Gestionar party".
  */
 export function siguienteParaHueco(a: Actividad, puestoId: string): string | undefined {
+  if (estaLlena(a)) return undefined;
   return a.cola.find((e) => e.puestoId === puestoId)?.usuarioId;
 }
 
@@ -300,8 +317,8 @@ export function cederTurno(a: Actividad, usuarioId: string): boolean {
  *
  * Se usa al abrir la actividad a invitados: los que llevaban rato esperando su
  * puesto entran por antigüedad, en vez de ganárselo quien esté más rápido
- * pulsando el desplegable del ping. FILL no entra en el reparto: esa gente no
- * pidió un puesto concreto y la coloca el líder a mano.
+ * pulsando el desplegable del ping. FILL no se asigna automáticamente, pero
+ * sus reservas se descuentan antes de repartir plazas a la COLA.
  */
 export function promocionarCola(a: Actividad): { usuarioId: string; puesto: Puesto }[] {
   if (!esActiva(a)) return [];
@@ -309,6 +326,7 @@ export function promocionarCola(a: Actividad): { usuarioId: string; puesto: Pues
   const promocionados: { usuarioId: string; puesto: Puesto }[] = [];
   // Copia: `quitar` va vaciando `a.cola` según colocamos a cada uno.
   for (const entrada of [...a.cola]) {
+    if (estaLlena(a)) break;
     const p = puesto(a, entrada.puestoId);
     if (!p || p.ocupantes.length >= p.cupo || p.ocupantes.includes(entrada.usuarioId)) continue;
 

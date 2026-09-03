@@ -106,8 +106,20 @@ describe('apuntarse', () => {
   it('FILL admite gente aunque queden puestos libres, y sin límite', () => {
     for (const u of ['u1', 'u2', 'u3', 'u4', 'u5']) unirse(a, u, 'fill');
     assert.deepEqual(a.fill, ['u1', 'u2', 'u3', 'u4', 'u5']);
-    assert.equal(estaLlena(a), false);
+    assert.equal(estaLlena(a), true);
     assert.equal(plazasOcupadas(a), 0);
+  });
+
+  it('manda a la COLA si FILL ya reserva la última plaza libre', () => {
+    unirse(a, 'u1', 'caller');
+    unirse(a, 'u2', 'dps');
+    unirse(a, 'u3', 'fill');
+
+    const r = unirse(a, 'u4', 'dps');
+
+    assert.equal(r.ok && r.tipo, 'cola');
+    assert.equal(puestoDe(a, 'u4'), undefined);
+    assert.deepEqual(a.cola.map((e) => e.usuarioId), ['u4']);
   });
 
   it('la COLA no tiene límite', () => {
@@ -136,30 +148,40 @@ describe('apuntarse', () => {
 });
 
 describe('FILL y COLA son cosas distintas', () => {
-  it('FILL no cuenta como titular ni llena la party', () => {
+  it('FILL reserva plaza y llena la party sin contar como titular', () => {
+    const a = nueva();
+    unirse(a, 'u1', 'caller');
+    unirse(a, 'u2', 'dps');
+    unirse(a, 'u3', 'fill');
+
+    assert.deepEqual(titulares(a), ['u1', 'u2']);
+    assert.equal(estaLlena(a), true);
+    assert.equal(plazasOcupadas(a), 2);
+  });
+
+  it('no ofrece a la COLA un hueco reservado por FILL', () => {
     const a = nueva();
     unirse(a, 'u1', 'caller');
     unirse(a, 'u2', 'dps');
     unirse(a, 'u3', 'dps');
-    unirse(a, 'u4', 'fill');
+    unirse(a, 'u4', 'caller'); // caller lleno -> COLA de caller
+    unirse(a, 'u5', 'fill');
 
-    assert.deepEqual(titulares(a), ['u1', 'u2', 'u3']);
-    assert.equal(estaLlena(a), true);
-    assert.equal(plazasOcupadas(a), 3);
+    salir(a, 'u1');
+    assert.equal(siguienteParaHueco(a, 'caller'), undefined);
   });
 
-  it('un hueco libre solo se ofrece a la COLA de ese puesto, nunca a FILL', () => {
+  it('permite convertir la reserva de FILL en un puesto libre', () => {
     const a = nueva();
     unirse(a, 'u1', 'caller');
-    unirse(a, 'u2', 'caller'); // caller lleno -> COLA de caller
+    unirse(a, 'u2', 'dps');
     unirse(a, 'u3', 'fill');
 
-    assert.equal(siguienteParaHueco(a, 'caller'), 'u2');
-    // u3 esta en FILL: no recibe avisos aunque haya hueco de DPS.
-    assert.equal(siguienteParaHueco(a, 'dps'), undefined);
+    const r = unirse(a, 'u3', 'dps');
 
-    salir(a, 'u2');
-    assert.equal(siguienteParaHueco(a, 'caller'), undefined);
+    assert.equal(r.ok && r.tipo, 'puesto');
+    assert.equal(puestoDe(a, 'u3')?.id, 'dps');
+    assert.deepEqual(a.fill, []);
   });
 
   it('ceder el turno te manda al final de tu propia lista', () => {
@@ -427,7 +449,7 @@ describe('apuntarse en espera (invitado antes del ping)', () => {
     assert.equal(puestoDe(a, 'inv'), undefined);
   });
 
-  it('FILL sigue abierto: ahí no se ocupa plaza', () => {
+  it('FILL sigue abierto: reserva sin asignar un puesto', () => {
     const r = unirse(a, 'inv', 'fill', { soloEspera: true });
     assert.equal(r.ok, true);
     assert.equal(r.tipo, 'fill');
@@ -486,11 +508,18 @@ describe('reparto de la cola al abrir a invitados', () => {
     );
   });
 
-  it('no toca FILL: esa gente la coloca el líder', () => {
-    unirse(a, 'inv1', 'fill', { soloEspera: true });
-    assert.deepEqual(promocionarCola(a), []);
-    assert.ok(estaEnFill(a, 'inv1'));
-    assert.equal(plazasOcupadas(a), 0);
+  it('solo reparte capacidad que no esté reservada por FILL', () => {
+    unirse(a, 'u1', 'caller');
+    unirse(a, 'fill1', 'fill', { soloEspera: true });
+    unirse(a, 'inv1', 'dps', { soloEspera: true });
+    unirse(a, 'inv2', 'dps', { soloEspera: true });
+
+    assert.deepEqual(
+      promocionarCola(a).map((x) => x.usuarioId),
+      ['inv1'],
+    );
+    assert.ok(estaEnFill(a, 'fill1'));
+    assert.equal(puestoDe(a, 'inv2'), undefined);
   });
 
   it('no saca a nadie de un puesto ya ocupado', () => {

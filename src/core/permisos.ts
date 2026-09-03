@@ -39,9 +39,9 @@ export function esInvitadoExterno(miembro: GuildMember): boolean {
 
 /**
  * ¿Todavía no puede ocupar plaza? La guild tiene prioridad hasta que el líder
- * pulsa "📣 Pingear invitados": antes de eso un invitado se apunta a la COLA o
- * a FILL, pero no se queda un puesto libre. No afecta a la gestión manual del
- * líder, que coloca a quien quiere cuando quiere.
+ * pulsa "📣 Pingear invitados": antes de eso un invitado que elige un puesto
+ * se apunta a su COLA. FILL sigue siendo una reserva genérica. No afecta a la
+ * gestión manual del líder, que coloca a quien quiere cuando quiere.
  */
 export function debeEsperarTurno(miembro: GuildMember | null, actividad: Actividad): boolean {
   if (actividad.invitadoPingeado || !miembro) return false;

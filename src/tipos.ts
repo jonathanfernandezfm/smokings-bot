@@ -183,7 +183,8 @@ export interface Actividad {
   puestos: Puesto[];
   /**
    * FILL: gente que juega cualquier rol. Se apunta cuando quiere, esté o no
-   * llena la party, y es el líder quien la coloca en un puesto. Sin límite.
+   * llena la party, reserva una plaza genérica y el líder la coloca en un
+   * puesto. La lista no tiene límite.
    */
   fill: string[];
   /**

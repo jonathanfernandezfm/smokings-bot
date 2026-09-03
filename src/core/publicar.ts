@@ -13,7 +13,7 @@ import { borrarActividad, guardarActividad } from '../almacen.js';
 import {
   esActiva,
   estaLlena,
-  plazasOcupadas,
+  plazasComprometidas,
   plazasTotales,
   refrescarEstado,
 } from './actividad.js';
@@ -205,7 +205,7 @@ export async function avisarPartyLlena(client: Client, a: Actividad): Promise<vo
 
   await enviarAlHilo(client, a, {
     content:
-      `🎉 <@${a.liderId}> **Party completa** — ${plazasOcupadas(a)}/${plazasTotales(a)}. Ya puedes iniciar.`,
+      `🎉 <@${a.liderId}> **Party completa** — ${plazasComprometidas(a)}/${plazasTotales(a)}. Ya puedes iniciar.`,
     allowedMentions: { users: [a.liderId] },
   });
 }
@@ -243,6 +243,7 @@ async function primeroQuePuedeEntrar(
  */
 export async function ofrecerHueco(client: Client, a: Actividad, puestoId: string): Promise<void> {
   if (!esActiva(a)) return;
+  if (estaLlena(a)) return;
   const candidato = await primeroQuePuedeEntrar(client, a, puestoId);
   if (!candidato) return;
   const p = a.puestos.find((x) => x.id === puestoId);

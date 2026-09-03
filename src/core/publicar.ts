@@ -160,6 +160,7 @@ export async function refrescar(client: Client, a: Actividad): Promise<void> {
   const hilo = await obtenerHilo(client, a);
   if (!hilo || !a.mensajePanelId) return;
 
+  await desarchivar(hilo);
   try {
     const panel = await hilo.messages.fetch(a.mensajePanelId);
     await panel.edit({

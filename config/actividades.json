@@ -14,7 +14,7 @@
       "descripcion": "Loot Split si hay alguna kill.",
       "pingInvitadoInicial": false,
       "campos": {
-        "hora": "00:00UTC",
+        "hora": "AHORA",
         "lugar": "HO/ BRECILIEN",
         "build": "T8",
         "montura": "RÁPIDA 125% + SPEED",
@@ -36,7 +36,7 @@
       "descripcion": "Loot Split si hay alguna kill.",
       "pingInvitadoInicial": false,
       "campos": {
-        "hora": "00:00UTC",
+        "hora": "AHORA",
         "lugar": "HO/ BRECILIEN",
         "build": "T8 ⫷BRAWLING🥊P",
         "montura": "RÁPIDA 125% + SPEED",
@@ -60,7 +60,7 @@
       "descripcion": "Loot Split si hay alguna kill.\nFANTASÍA🪄",
       "pingInvitadoInicial": true,
       "campos": {
-        "hora": "00:00UTC",
+        "hora": "AHORA",
         "lugar": "HO/ BRECILIEN",
         "build": "T8",
         "montura": "CABALLO T6",
@@ -82,7 +82,7 @@
       "etiquetas": { "hora": "FECHA" },
       "pingInvitadoInicial": true,
       "campos": {
-        "hora": "00:00UTC",
+        "hora": "AHORA",
         "lugar": "BRIDGEWATCH PORTAL",
         "build": "T7 ⫷BUFFO🏛️AVA",
         "montura": "RÁPIDA + 120%",
@@ -109,7 +109,7 @@
       "descripcion": "Loot Split si hay alguna kill.",
       "pingInvitadoInicial": false,
       "campos": {
-        "hora": "00:00UTC",
+        "hora": "AHORA",
         "lugar": "HO / BRECILIEN",
         "build": "T7 / T6",
         "montura": "CABALLO T5",
@@ -128,7 +128,7 @@
       "descripcion": "Loot Split.",
       "pingInvitadoInicial": false,
       "campos": {
-        "hora": "00:00UTC",
+        "hora": "AHORA",
         "lugar": "HO / BRECILIEN",
         "build": "T8 ⫷Rastreo🐺",
         "montura": "BLINDADOS",
@@ -150,7 +150,7 @@
       "infoAbajo": true,
       "pingInvitadoInicial": false,
       "campos": {
-        "hora": "16:30UTC",
+        "hora": "AHORA",
         "lugar": "HO / BRIDGEWATCH PORTAL",
         "build": "T8 ⫷GRUPALES🎺",
         "montura": "GALLARDO",
@@ -171,7 +171,7 @@
       "descripcion": "Expansión dragón. Loot Split si hay alguna kill.",
       "pingInvitadoInicial": false,
       "campos": {
-        "hora": "00:00UTC",
+        "hora": "AHORA",
         "lugar": "HO / BRECILIEN",
         "build": "T8",
         "montura": "RÁPIDA 125% + SPEED",
@@ -191,7 +191,7 @@
       "descripcion": "Expansión dragón. Loot Split si hay alguna kill.",
       "pingInvitadoInicial": false,
       "campos": {
-        "hora": "00:00UTC",
+        "hora": "AHORA",
         "lugar": "HO / BRECILIEN",
         "build": "T8",
         "montura": "RÁPIDA 125% + SPEED",
@@ -215,7 +215,7 @@
       "descripcion": "Expansión dragón. Loot Split si hay alguna kill.",
       "pingInvitadoInicial": false,
       "campos": {
-        "hora": "00:00UTC",
+        "hora": "AHORA",
         "lugar": "HO / BRECILIEN",
         "build": "T8",
         "montura": "RÁPIDA 125% + SPEED",

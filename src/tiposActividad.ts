@@ -28,7 +28,7 @@ export const TIPO_CUSTOM: TipoActividad = {
   etiquetas: { ...ETIQUETAS_POR_DEFECTO },
   infoAbajo: false,
   pingInvitadoInicial: false,
-  campos: { hora: '', lugar: '', build: '', montura: '', info: '' },
+  campos: { hora: 'AHORA', lugar: '', build: '', montura: '', info: '' },
   puestos: [{ id: 'party', nombre: 'PARTY', emoji: '🔹', cupo: 10 }],
 };
 
@@ -137,7 +137,7 @@ function validar(t: unknown, indice: number): TipoActividad {
     infoAbajo: tipo.infoAbajo ?? false,
     pingInvitadoInicial: tipo.pingInvitadoInicial ?? false,
     campos: {
-      hora: tipo.campos?.hora ?? '',
+      hora: tipo.campos?.hora ?? 'AHORA',
       lugar: tipo.campos?.lugar ?? '',
       build: tipo.campos?.build ?? '',
       montura: tipo.campos?.montura ?? '',

@@ -1,10 +1,10 @@
 import { Client, Events, GatewayIntentBits, MessageFlags, Partials } from 'discord.js';
 import { config } from './config.js';
 import { cargarTipos } from './tiposActividad.js';
-import { borrarActividad, guardarYa, iniciarAlmacen, todas } from './almacen.js';
+import { borrarActividad, guardarYa, iniciarAlmacen, porHilo, todas } from './almacen.js';
 import { comandosPorNombre } from './comandos/index.js';
 import { manejarComponente } from './manejadores/componentes.js';
-import { obtenerMensajePrincipal } from './core/publicar.js';
+import { cerrarSiHiloCerrado, obtenerHilo, obtenerMensajePrincipal } from './core/publicar.js';
 import { desplegarComandos } from './despliegue.js';
 import { detenerReloj, iniciarReloj } from './core/reloj.js';
 import { detenerKillboard, iniciarKillboard } from './core/killboard.js';
@@ -32,7 +32,10 @@ client.once(Events.ClientReady, async (listo) => {
   });
 });
 
-/** Descarta del almacén las actividades cuyo mensaje ya no existe en Discord. */
+/**
+ * Descarta del almacén las actividades cuyo mensaje ya no existe en Discord y
+ * cierra las que perdieron su hilo mientras el bot estaba apagado.
+ */
 async function limpiarHuerfanas(cliente: Client): Promise<void> {
   const activas = todas().filter((a) => ['abierta', 'llena', 'en_curso'].includes(a.estado));
   let borradas = 0;
@@ -42,7 +45,10 @@ async function limpiarHuerfanas(cliente: Client): Promise<void> {
       if (!mensaje) {
         borrarActividad(a.id);
         borradas++;
+        continue;
       }
+      const hilo = await obtenerHilo(cliente, a);
+      if (hilo && (await cerrarSiHiloCerrado(cliente, a, hilo))) borradas++;
     } catch (err) {
       console.warn(`[bot] No he podido verificar la actividad ${a.id}:`, err);
     }
@@ -86,6 +92,18 @@ client.on(Events.InteractionCreate, async (interaccion) => {
     } catch {
       /* la interacción ya expiró */
     }
+  }
+});
+
+// Cerrar el hilo desde Discord deja al líder sin los botones de gestión, así
+// que la actividad se cierra con él.
+client.on(Events.ThreadUpdate, async (antes, hilo) => {
+  const a = porHilo(hilo.id);
+  if (!a) return;
+  try {
+    await cerrarSiHiloCerrado(client, a, hilo, antes);
+  } catch (err) {
+    console.error(`[bot] No he podido cerrar la actividad ${a.id} tras cerrarse su hilo:`, err);
   }
 });
 

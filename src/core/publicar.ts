@@ -2,6 +2,7 @@ import {
   ChannelType,
   DiscordAPIError,
   RESTJSONErrorCodes,
+  SnowflakeUtil,
   type Client,
   type Message,
   type TextChannel,
@@ -89,6 +90,56 @@ async function cerrarHilo(hilo: ThreadChannel, motivo: string): Promise<void> {
   if (config.archivarAlCerrar) {
     await hilo.setArchived(true, motivo).catch(() => undefined);
   }
+}
+
+type EstadoHilo = Pick<
+  ThreadChannel,
+  'archived' | 'locked' | 'archiveTimestamp' | 'autoArchiveDuration' | 'lastMessageId' | 'createdTimestamp'
+>;
+
+/** Margen para no confundir un auto-archivado que Discord aplica con retraso. */
+const MARGEN_AUTO_ARCHIVO_MS = 60_000;
+
+/**
+ * Indica si alguien ha cerrado el hilo a propósito: bloqueado o archivado
+ * antes de que Discord lo archive por inactividad. El auto-archivado no cuenta:
+ * el bot reabre esos hilos al refrescar, así que la actividad sigue viva.
+ * `antes` es el hilo previo al cambio (evento ThreadUpdate); sin él solo se
+ * mira el estado actual (p. ej. al arrancar).
+ */
+export function hiloCerradoAMano(hilo: EstadoHilo, antes?: EstadoHilo | null): boolean {
+  if (hilo.locked && !antes?.locked) return true;
+  if (!hilo.archived || antes?.archived) return false;
+  if (!hilo.archiveTimestamp || !hilo.autoArchiveDuration) return true;
+
+  // La inactividad cuenta desde el último mensaje o desde la última vez que se
+  // reabrió el hilo, lo que sea más reciente.
+  const ultimaActividad = Math.max(
+    hilo.lastMessageId ? SnowflakeUtil.timestampFrom(hilo.lastMessageId) : 0,
+    hilo.createdTimestamp ?? 0,
+    antes?.archiveTimestamp ?? 0,
+  );
+  const inactivo = hilo.archiveTimestamp - ultimaActividad;
+  return inactivo < hilo.autoArchiveDuration * 60_000 - MARGEN_AUTO_ARCHIVO_MS;
+}
+
+/**
+ * Si el hilo de una actividad viva se ha cerrado a mano, la actividad se
+ * cierra con él: sin hilo el líder pierde los botones de gestión. Una
+ * actividad en curso se da por finalizada; si no había empezado, se cancela.
+ * Devuelve si la ha cerrado.
+ */
+export async function cerrarSiHiloCerrado(
+  client: Client,
+  a: Actividad,
+  hilo: EstadoHilo,
+  antes?: EstadoHilo | null,
+): Promise<boolean> {
+  if (!esActiva(a) || !hiloCerradoAMano(hilo, antes)) return false;
+  const estado = a.estado === 'en_curso' ? 'finalizada' : 'cancelada';
+  console.log(`[publicar] Hilo de la actividad ${a.id} cerrado en Discord; queda ${estado}.`);
+  await cerrarActividad(client, a, estado, 'Hilo cerrado');
+  return true;
 }
 
 /**

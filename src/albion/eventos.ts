@@ -237,6 +237,13 @@ export function resumenKillboard(kb: Killboard): ResumenKb {
 /** Ids de Discord de la party cuyo personaje no se pudo resolver. */
 export function sinResolver(kb: Killboard): string[] {
   return Object.entries(kb.personajes)
-    .filter(([, m]) => m.personaje === null)
+    .filter(([, m]) => m.personaje === null && !m.pendiente)
+    .map(([usuarioId]) => usuarioId);
+}
+
+/** Usuarios cuya búsqueda falló por la API y se reintentará en el próximo tick. */
+export function pendientes(kb: Killboard): string[] {
+  return Object.entries(kb.personajes)
+    .filter(([, m]) => m.pendiente)
     .map(([usuarioId]) => usuarioId);
 }

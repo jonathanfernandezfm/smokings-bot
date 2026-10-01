@@ -1,7 +1,9 @@
 import './entorno.js';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { EventoCrudo, JugadorCrudo } from '../albion/api.js';
+import type { Client } from 'discord.js';
+import type { ClienteAlbion, EventoCrudo, JugadorCrudo } from '../albion/api.js';
+import { ErrorApiAlbion } from '../albion/api.js';
 import {
   abrirTramo,
   aEvento,
@@ -11,10 +13,12 @@ import {
   killboardVacio,
   migrarPersonajes,
   nombresEnParty,
+  pendientes,
   resumenKillboard,
   sinResolver,
 } from '../albion/eventos.js';
 import { nombreAlbion } from '../albion/nombres.js';
+import { sincronizarRoster } from '../core/killboard.js';
 import { camposKillboard, embedEvento, nombreArma } from '../core/renderKillboard.js';
 import type { Actividad, Killboard, Ventana } from '../tipos.js';
 
@@ -290,6 +294,89 @@ describe('sinResolver', () => {
   it('devuelve solo a quien no tiene personaje', () => {
     assert.deepEqual(sinResolver(killboardConParty(['u9', 'u8'])).sort(), ['u8', 'u9']);
     assert.deepEqual(sinResolver(killboardConParty()), []);
+  });
+
+  it('no cuenta como sin resolver a quien espera reintento', () => {
+    const kb = killboardConParty(['u9']);
+    kb.personajes.u8 = { personaje: null, pendiente: true, tramos: [] };
+    assert.deepEqual(sinResolver(kb), ['u9']);
+    assert.deepEqual(pendientes(kb), ['u8']);
+  });
+});
+
+describe('sincronizarRoster', () => {
+  const APODOS: Record<string, string> = {
+    u1: '🟡Poakk✭𝐒𝐊✭',
+    u2: '💎 LaTila✭𝐒𝐊✭',
+    u3: '🔵Xoan16✭INV✭',
+  };
+
+  const discord = {
+    guilds: {
+      fetch: async () => ({
+        members: {
+          fetch: async (id: string) => ({ displayName: APODOS[id] }),
+        },
+      }),
+    },
+  } as unknown as Client;
+
+  const actividadCon = (ocupantes: string[]) =>
+    ({
+      id: 'act-roster',
+      guildId: 'g',
+      puestos: [{ ocupantes }],
+      killboard: killboardVacio(),
+    }) as unknown as Actividad;
+
+  /** API que falla mientras `caida` sea true y solo conoce a Poakk y LaTila. */
+  function apiFalsa() {
+    const estado = { caida: true, busquedas: 0 };
+    const api: ClienteAlbion = {
+      async buscarJugador(nombre) {
+        estado.busquedas++;
+        if (estado.caida) throw new ErrorApiAlbion('timeout');
+        return ['poakk', 'latila'].includes(nombre.toLowerCase())
+          ? { nombre, albionId: `id-${nombre}` }
+          : null;
+      },
+      async eventosDe() {
+        return [];
+      },
+    };
+    return { api, estado };
+  }
+
+  it('con la API caída deja a la party pendiente, no sin resolver', async () => {
+    const { api } = apiFalsa();
+    const a = actividadCon(['u1', 'u2', 'u3']);
+
+    const nuevos = await sincronizarRoster(discord, a, INICIO_SESION, api);
+
+    assert.deepEqual(nuevos, []);
+    assert.deepEqual(sinResolver(a.killboard!), []);
+    assert.deepEqual(pendientes(a.killboard!).sort(), ['u1', 'u2', 'u3']);
+  });
+
+  it('deja de preguntar en cuanto la API falla una vez en la pasada', async () => {
+    const { api, estado } = apiFalsa();
+    await sincronizarRoster(discord, actividadCon(['u1', 'u2', 'u3']), INICIO_SESION, api);
+    assert.equal(estado.busquedas, 1);
+  });
+
+  it('reintenta cuando vuelve la API y conserva el tramo desde el principio', async () => {
+    const { api, estado } = apiFalsa();
+    const a = actividadCon(['u1', 'u2', 'u3']);
+    await sincronizarRoster(discord, a, INICIO_SESION, api);
+
+    estado.caida = false;
+    const nuevos = await sincronizarRoster(discord, a, INICIO_SESION + 60_000, api);
+
+    const kb = a.killboard!;
+    assert.deepEqual(nuevos.sort(), ['u1', 'u2']);
+    assert.deepEqual(pendientes(kb), []);
+    assert.deepEqual(sinResolver(kb), ['u3']);
+    assert.deepEqual(kb.personajes.u1?.tramos, [{ desdeTs: INICIO_SESION }]);
   });
 });
 

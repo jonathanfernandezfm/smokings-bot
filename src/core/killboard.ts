@@ -32,6 +32,7 @@ import {
   cerrarTramo,
   eventosNuevos,
   killboardVacio,
+  pendientes,
   sinResolver,
 } from '../albion/eventos.js';
 import { nombreAlbion } from '../albion/nombres.js';
@@ -54,7 +55,9 @@ let fallosSeguidos = 0;
  * los que se han ido. Devuelve a quién se ha empezado a seguir en esta pasada.
  *
  * Se guarda `null` para quien no se pueda resolver, y así no se repite la
- * búsqueda en cada tick.
+ * búsqueda en cada tick. Si lo que falla es la API, se le deja `pendiente` y
+ * se reintenta en el siguiente: sus tramos se conservan, así que lo que haga
+ * mientras tanto sigue contando.
  */
 export async function sincronizarRoster(
   clienteDiscord: Client,
@@ -72,15 +75,30 @@ export async function sincronizarRoster(
     if (!dentro.has(usuarioId)) cerrarTramo(kb, usuarioId, ahora);
   }
 
-  const porResolver = [...dentro].filter((u) => !(u in kb.personajes));
+  const porResolver = [
+    ...[...dentro].filter((u) => !(u in kb.personajes)),
+    ...pendientes(kb),
+  ];
   if (porResolver.length > 0) {
     const guild = await clienteDiscord.guilds.fetch(a.guildId).catch(() => null);
+    // Con un fallo basta: si la API no contesta a uno, no contestará al resto,
+    // y cada intento puede comerse el timeout entero.
+    let apiCaida = !guild;
     for (const usuarioId of porResolver) {
-      const miembro = guild ? await guild.members.fetch(usuarioId).catch(() => null) : null;
-      const candidato = miembro ? nombreAlbion(miembro.displayName) : null;
-      const personaje = candidato ? await api.buscarJugador(candidato) : null;
-      kb.personajes[usuarioId] = { personaje, tramos: [] };
-      if (personaje) nuevos.push(usuarioId);
+      const tramos = kb.personajes[usuarioId]?.tramos ?? [];
+      if (!apiCaida) {
+        try {
+          const miembro = await guild!.members.fetch(usuarioId).catch(() => null);
+          const candidato = miembro ? nombreAlbion(miembro.displayName) : null;
+          const personaje = candidato ? await api.buscarJugador(candidato) : null;
+          kb.personajes[usuarioId] = { personaje, tramos };
+          if (personaje) nuevos.push(usuarioId);
+          continue;
+        } catch {
+          apiCaida = true;
+        }
+      }
+      kb.personajes[usuarioId] = { personaje: null, pendiente: true, tramos };
     }
   }
 
@@ -108,6 +126,7 @@ export async function comenzarSeguimiento(clienteDiscord: Client, a: Actividad):
   const kb = a.killboard;
   const seguidos = Object.values(kb.personajes).filter((m) => m.personaje !== null).length;
   const perdidos = sinResolver(kb);
+  const enEspera = pendientes(kb);
 
   const lineas = [
     `📡 **Killboard activo** — siguiendo a **${seguidos}** personaje(s) en Albion.`,
@@ -118,6 +137,12 @@ export async function comenzarSeguimiento(clienteDiscord: Client, a: Actividad):
     lineas.push(
       `-# ⚠️ Sin resolver: ${perdidos.map((u) => `<@${u}>`).join(' ')} — su apodo de Discord ` +
         'no coincide con ningún personaje, así que no se les seguirá.',
+    );
+  }
+  if (enEspera.length > 0) {
+    lineas.push(
+      `-# ⏳ La API de Albion no responde: ${enEspera.map((u) => `<@${u}>`).join(' ')} ` +
+        'quedan a la espera y se reintentará en cada sondeo.',
     );
   }
 

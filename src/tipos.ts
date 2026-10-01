@@ -138,6 +138,11 @@ export interface MiembroSeguido {
    * a propósito para no reintentar la búsqueda en cada tick.
    */
   personaje: PersonajeAlbion | null;
+  /**
+   * La búsqueda falló (API caída, timeout) y no se sabe si el personaje
+   * existe. Se reintenta en el siguiente tick en vez de darlo por perdido.
+   */
+  pendiente?: boolean;
   /** En orden cronológico. El último puede estar abierto. */
   tramos: Tramo[];
 }

@@ -46,8 +46,14 @@ export interface EventoCrudo {
 
 /** Lo que el killboard necesita de la API. Se inyecta para poder probarlo. */
 export interface ClienteAlbion {
+  /** `null` si no existe. Lanza `ErrorApiAlbion` si la API no responde. */
   buscarJugador(nombre: string): Promise<PersonajeAlbion | null>;
   eventosDe(albionId: string): Promise<EventoCrudo[]>;
+}
+
+/** La API no ha contestado: no se sabe nada, que no es lo mismo que "no existe". */
+export class ErrorApiAlbion extends Error {
+  override name = 'ErrorApiAlbion';
 }
 
 /** Corte de cada petición: un tick dura 60 s, no esperamos más de 10. */
@@ -96,7 +102,8 @@ export const clienteAlbion: ClienteAlbion = {
     const datos = await enCola(() =>
       pedir<RespuestaBusqueda>(`/search?q=${encodeURIComponent(nombre)}`),
     );
-    const exacto = datos?.players?.find((p) => p.Name.toLowerCase() === nombre.toLowerCase());
+    if (datos === null) throw new ErrorApiAlbion(`Búsqueda de ${nombre} sin respuesta`);
+    const exacto = datos.players?.find((p) => p.Name.toLowerCase() === nombre.toLowerCase());
     return exacto ? { nombre: exacto.Name, albionId: exacto.Id } : null;
   },
 

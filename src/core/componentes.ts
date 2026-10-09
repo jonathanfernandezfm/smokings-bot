@@ -85,6 +85,11 @@ export function filasAdmin(a: Actividad): ActionRowBuilder<ButtonBuilder>[] {
       .setStyle(ButtonStyle.Primary)
       .setDisabled(a.estado === 'en_curso'),
     new ButtonBuilder()
+      .setCustomId(cid('ruleta', a.id))
+      .setLabel('Ruleta')
+      .setEmoji('🎲')
+      .setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder()
       .setCustomId(cid('finalizar', a.id))
       .setLabel('Finalizar')
       .setEmoji('✅')

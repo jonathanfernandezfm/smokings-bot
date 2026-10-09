@@ -43,6 +43,7 @@ import {
   parseCid,
 } from '../core/componentes.js';
 import { renderPingRefuerzo, renderResumen } from '../core/render.js';
+import { candidatosRuleta, girarRuleta } from '../core/ruleta.js';
 import { comenzarSeguimiento } from '../core/killboard.js';
 import {
   MSG_SIN_PERMISO_CREAR,
@@ -78,6 +79,7 @@ const SIN_BLOQUEO = new Set([
   'texto',
   'split',
   'gestionar',
+  'ruleta',
   'estado',
   'g_asignar',
   'g_esperando',
@@ -193,6 +195,8 @@ async function despachar(
       return;
     case 'gestionar':
       return accionGestionar(interaccion as ButtonInteraction, a);
+    case 'ruleta':
+      return accionRuleta(interaccion as ButtonInteraction, a);
     case 'iniciar':
       return accionIniciar(interaccion as ButtonInteraction, a);
     case 'finalizar':
@@ -508,6 +512,34 @@ async function accionGestionar(i: ButtonInteraction, a: Actividad): Promise<void
     components: filasGestion(a, nombres),
     allowedMentions: SIN_PING,
   });
+}
+
+/** Pausa del "girando…" antes de cantar el resultado, para que haya algo de suspense. */
+const MS_GIRO_RULETA = 2000;
+
+/**
+ * Sortea a una persona de la actividad y lo anuncia en público en el hilo.
+ * Menciona sin pingear: es un sorteo, no una llamada.
+ */
+async function accionRuleta(i: ButtonInteraction, a: Actividad): Promise<void> {
+  const elegido = girarRuleta(a);
+  if (!elegido) {
+    await responder(i, 'ℹ️ No hay nadie apuntado para sortear.');
+    return;
+  }
+
+  const participantes = candidatosRuleta(a).length;
+  await i.reply({
+    content: `🎲 Girando la ruleta entre **${participantes}**…`,
+    allowedMentions: SIN_PING,
+  });
+  await new Promise((r) => setTimeout(r, MS_GIRO_RULETA));
+  await i
+    .editReply({
+      content: `🎲 La ruleta ha elegido a… **<@${elegido}>** (entre ${participantes}).`,
+      allowedMentions: SIN_PING,
+    })
+    .catch(() => undefined);
 }
 
 async function accionGestionAsignar(

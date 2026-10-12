@@ -183,6 +183,19 @@ export function filaReclamar(a: Actividad, puestoId: string): ActionRowBuilder<B
   ];
 }
 
+/** Botón del aviso de cierre por tiempo: cualquiera puede mantener viva la actividad. */
+export function filaMantener(a: Actividad): ActionRowBuilder<ButtonBuilder>[] {
+  return [
+    new ActionRowBuilder<ButtonBuilder>().addComponents(
+      new ButtonBuilder()
+        .setCustomId(cid('mantener', a.id))
+        .setLabel('Mantener abierta')
+        .setEmoji('⏳')
+        .setStyle(ButtonStyle.Primary),
+    ),
+  ];
+}
+
 // ---------------------------------------------------------------------------
 // Gestión manual (líder)
 // ---------------------------------------------------------------------------

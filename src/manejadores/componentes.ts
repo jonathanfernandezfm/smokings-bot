@@ -57,6 +57,7 @@ import { lanzarActividad } from '../comandos/actividad.js';
 import { aplicarSplit } from '../comandos/split.js';
 import { parsearCantidad } from '../util/cantidades.js';
 import { conBloqueo } from '../util/cola.js';
+import { duracionMaximaMs, retirarAvisoCierre } from '../core/caducidad.js';
 
 const EFIMERO = { flags: MessageFlags.Ephemeral } as const;
 const SIN_PING = { parse: [] as never[] };
@@ -98,6 +99,7 @@ const ACCIONES_PUBLICAS = new Set([
   'refrescar',
   'reclamar',
   'ceder',
+  'mantener',
 ]);
 
 export async function manejarComponente(interaccion: Interaction): Promise<void> {
@@ -176,6 +178,8 @@ async function despachar(
       return accionReclamar(interaccion as ButtonInteraction, a, extra[0] ?? '');
     case 'ceder':
       return accionCeder(interaccion as ButtonInteraction, a, extra[0] ?? '');
+    case 'mantener':
+      return accionMantener(interaccion as ButtonInteraction, a);
 
     // --- Panel del líder ---
     case 'ping':
@@ -449,6 +453,8 @@ async function enviarAlCanal(
 async function accionIniciar(i: ButtonInteraction, a: Actividad): Promise<void> {
   await i.deferReply(EFIMERO);
   a.estado = 'en_curso';
+  // El plazo cuenta desde que se inicia: al cumplirse, el bot avisa y la cierra.
+  a.vencimientoTs = Date.now() + duracionMaximaMs();
   guardarActividad(a);
   await refrescar(i.client, a);
 
@@ -470,6 +476,25 @@ async function accionIniciar(i: ButtonInteraction, a: Actividad): Promise<void> 
   }
 
   await i.editReply('▶️ En curso. Party avisada.');
+}
+
+/** Botón del aviso de cierre por tiempo: alarga el plazo y quita el aviso. */
+async function accionMantener(i: ButtonInteraction, a: Actividad): Promise<void> {
+  if (a.estado !== 'en_curso' || !a.avisoCierre) {
+    await responder(i, 'Ya no hace falta.');
+    return;
+  }
+  await i.deferReply(EFIMERO);
+  a.vencimientoTs = Date.now() + duracionMaximaMs();
+  await retirarAvisoCierre(i.client, a);
+  guardarActividad(a);
+
+  const horas = config.horasMaximasActividad;
+  await enviarAlHilo(i.client, a, {
+    content: `⏳ <@${i.user.id}> ha mantenido abierta la actividad ${horas} h más.`,
+    allowedMentions: SIN_PING,
+  }).catch(() => undefined);
+  await i.editReply(`✅ Actividad mantenida abierta ${horas} horas más.`);
 }
 
 async function accionCerrar(

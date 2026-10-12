@@ -1,9 +1,10 @@
 import './entorno.js';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { SnowflakeUtil, type Client } from 'discord.js';
+import { SnowflakeUtil } from 'discord.js';
 import { crearActividad } from '../core/actividad.js';
-import { cerrarSiHiloCerrado, hiloCerradoAMano } from '../core/publicar.js';
+import { hiloCerradoAMano, reabrirSiHiloCerrado } from '../core/publicar.js';
+import type { Actividad } from '../tipos.js';
 
 const MIN = 60_000;
 const T0 = Date.UTC(2026, 8, 1);
@@ -48,20 +49,76 @@ describe('hiloCerradoAMano', () => {
   });
 });
 
-describe('cerrarSiHiloCerrado', () => {
+function actividad(estado: Actividad['estado']): Actividad {
+  const a = crearActividad({
+    tipo: { id: 'tipo', nombre: 'Prueba', titulo: 'Prueba', campos: {}, puestos: [] },
+    guildId: 'guild',
+    canalId: 'canal',
+    liderId: 'lider',
+  });
+  a.estado = estado;
+  return a;
+}
+
+/** Hilo falso que apunta las llamadas para reabrirlo. */
+function hiloReabrible(cambios: Partial<Parameters<typeof hiloCerradoAMano>[0]> = {}) {
+  const llamadas: string[] = [];
+  const h = {
+    ...hilo(cambios),
+    manageable: true,
+    setArchived: async (v: boolean) => void llamadas.push(`archived:${v}`),
+    setLocked: async (v: boolean) => void llamadas.push(`locked:${v}`),
+  };
+  return { h: h as unknown as Parameters<typeof reabrirSiHiloCerrado>[1], llamadas };
+}
+
+describe('reabrirSiHiloCerrado', () => {
+  it('reabre el hilo de una actividad sin empezar que se cerró a mano', async () => {
+    const { h, llamadas } = hiloReabrible({ archived: true, locked: true });
+
+    const reabierto = await reabrirSiHiloCerrado(actividad('abierta'), h, hilo());
+
+    assert.equal(reabierto, true);
+    assert.deepEqual(llamadas, ['archived:false', 'locked:false']);
+  });
+
+  it('al arrancar cuenta como cerrado cualquier hilo archivado', async () => {
+    const { h, llamadas } = hiloReabrible({ archived: true, archiveTimestamp: T0 + 61 * MIN });
+
+    const reabierto = await reabrirSiHiloCerrado(actividad('llena'), h);
+
+    assert.equal(reabierto, true);
+    assert.deepEqual(llamadas, ['archived:false']);
+  });
+
+  it('deja en paz el hilo de una actividad en curso', async () => {
+    const { h, llamadas } = hiloReabrible({ locked: true });
+    const a = actividad('en_curso');
+
+    const reabierto = await reabrirSiHiloCerrado(a, h, hilo());
+
+    assert.equal(reabierto, false);
+    assert.deepEqual(llamadas, []);
+    assert.equal(a.estado, 'en_curso');
+  });
+
   it('no toca una actividad que ya está cerrada', async () => {
-    const a = crearActividad({
-      tipo: { id: 'tipo', nombre: 'Prueba', titulo: 'Prueba', campos: {}, puestos: [] },
-      guildId: 'guild',
-      canalId: 'canal',
-      liderId: 'lider',
-    });
-    a.estado = 'finalizada';
-    const client = {} as Client;
+    const { h, llamadas } = hiloReabrible({ locked: true });
+    const a = actividad('finalizada');
 
-    const cerrada = await cerrarSiHiloCerrado(client, a, hilo({ locked: true }), hilo());
+    const reabierto = await reabrirSiHiloCerrado(a, h, hilo());
 
-    assert.equal(cerrada, false);
+    assert.equal(reabierto, false);
+    assert.deepEqual(llamadas, []);
     assert.equal(a.estado, 'finalizada');
+  });
+
+  it('ignora el auto-archivado por inactividad', async () => {
+    const { h, llamadas } = hiloReabrible({ archived: true, archiveTimestamp: T0 + 61 * MIN });
+
+    const reabierto = await reabrirSiHiloCerrado(actividad('abierta'), h, hilo());
+
+    assert.equal(reabierto, false);
+    assert.deepEqual(llamadas, []);
   });
 });

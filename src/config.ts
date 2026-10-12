@@ -111,6 +111,11 @@ export const config = {
    * bloquea siempre; esto solo decide si además se archiva.
    */
   archivarAlCerrar: bool('ARCHIVAR_AL_CERRAR', true),
+  /**
+   * Horas que puede seguir en curso una actividad desde que se inicia. Al
+   * cumplirse, el bot avisa en el hilo y la finaliza si nadie la mantiene.
+   */
+  horasMaximasActividad: num('HORAS_MAXIMAS_ACTIVIDAD', 4),
   /** Avisar por MD al usuario cuando se le asigna un hueco desde la cola. */
   avisarPorMd: bool('AVISAR_POR_MD', true),
   /** Registrar los comandos de barra automáticamente en cada arranque. */

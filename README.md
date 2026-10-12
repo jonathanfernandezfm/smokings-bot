@@ -127,6 +127,15 @@ nada:
   `BORRAR_AL_CERRAR=false`) no se borra nada: el mensaje se queda marcado como
   cerrado y el hilo se archiva.
 
+Una actividad en curso dura como mucho **4 horas** desde que se pulsa ▶️
+Iniciar (`HORAS_MAXIMAS_ACTIVIDAD`). Al cumplirse, el bot avisa en el hilo con
+un botón **⏳ Mantener abierta** que puede pulsar cualquiera: alarga el plazo
+otras 4 horas. Si en un minuto nadie lo pulsa, la actividad se finaliza sola.
+
+Cerrar o archivar el hilo a mano **no cierra la actividad**. Si aún no había
+empezado, el bot reabre el hilo; si está en curso se queda así y se finaliza al
+cumplirse el plazo, sin aviso.
+
 ### La gente
 
 En el propio mensaje de la actividad hay un desplegable de puestos:

@@ -4,11 +4,12 @@ import { cargarTipos } from './tiposActividad.js';
 import { borrarActividad, guardarYa, iniciarAlmacen, porHilo, todas } from './almacen.js';
 import { comandosPorNombre } from './comandos/index.js';
 import { manejarComponente } from './manejadores/componentes.js';
-import { cerrarSiHiloCerrado, obtenerHilo, obtenerMensajePrincipal } from './core/publicar.js';
+import { obtenerHilo, obtenerMensajePrincipal, reabrirSiHiloCerrado } from './core/publicar.js';
 import { desplegarComandos } from './despliegue.js';
 import { detenerReloj, iniciarReloj } from './core/reloj.js';
 import { detenerKillboard, iniciarKillboard } from './core/killboard.js';
 import { detenerBarridoAvisos, iniciarBarridoAvisos } from './core/avisos.js';
+import { detenerBarridoCaducidad, iniciarBarridoCaducidad } from './core/caducidad.js';
 
 const client = new Client({
   // Solo hace falta el intent básico: los roles del miembro vienen dentro de
@@ -25,6 +26,7 @@ client.once(Events.ClientReady, async (listo) => {
   await iniciarReloj(listo);
   iniciarKillboard(listo);
   iniciarBarridoAvisos(listo);
+  iniciarBarridoCaducidad(listo);
 
   listo.user.setPresence({
     activities: [{ name: '/actividad · Albion Online' }],
@@ -34,7 +36,8 @@ client.once(Events.ClientReady, async (listo) => {
 
 /**
  * Descarta del almacén las actividades cuyo mensaje ya no existe en Discord y
- * cierra las que perdieron su hilo mientras el bot estaba apagado.
+ * reabre el hilo de las que no habían empezado si alguien lo cerró mientras el
+ * bot estaba apagado.
  */
 async function limpiarHuerfanas(cliente: Client): Promise<void> {
   const activas = todas().filter((a) => ['abierta', 'llena', 'en_curso'].includes(a.estado));
@@ -48,7 +51,7 @@ async function limpiarHuerfanas(cliente: Client): Promise<void> {
         continue;
       }
       const hilo = await obtenerHilo(cliente, a);
-      if (hilo && (await cerrarSiHiloCerrado(cliente, a, hilo))) borradas++;
+      if (hilo) await reabrirSiHiloCerrado(a, hilo);
     } catch (err) {
       console.warn(`[bot] No he podido verificar la actividad ${a.id}:`, err);
     }
@@ -95,15 +98,15 @@ client.on(Events.InteractionCreate, async (interaccion) => {
   }
 });
 
-// Cerrar el hilo desde Discord deja al líder sin los botones de gestión, así
-// que la actividad se cierra con él.
+// Cerrar el hilo desde Discord no cierra la actividad: si no había empezado se
+// reabre el hilo, y si está en curso la cierra el barrido al cumplir su plazo.
 client.on(Events.ThreadUpdate, async (antes, hilo) => {
   const a = porHilo(hilo.id);
   if (!a) return;
   try {
-    await cerrarSiHiloCerrado(client, a, hilo, antes);
+    await reabrirSiHiloCerrado(a, hilo, antes);
   } catch (err) {
-    console.error(`[bot] No he podido cerrar la actividad ${a.id} tras cerrarse su hilo:`, err);
+    console.error(`[bot] No he podido reabrir el hilo de la actividad ${a.id}:`, err);
   }
 });
 
@@ -114,6 +117,7 @@ async function apagar(senal: string): Promise<void> {
   detenerReloj();
   detenerKillboard();
   detenerBarridoAvisos();
+  detenerBarridoCaducidad();
   await guardarYa();
   await client.destroy();
   process.exit(0);

@@ -123,22 +123,31 @@ export function hiloCerradoAMano(hilo: EstadoHilo, antes?: EstadoHilo | null): b
   return inactivo < hilo.autoArchiveDuration * 60_000 - MARGEN_AUTO_ARCHIVO_MS;
 }
 
+type HiloReabrible = EstadoHilo & Pick<ThreadChannel, 'manageable' | 'setArchived' | 'setLocked'>;
+
 /**
- * Si el hilo de una actividad viva se ha cerrado a mano, la actividad se
- * cierra con él: sin hilo el líder pierde los botones de gestión. Una
- * actividad en curso se da por finalizada; si no había empezado, se cancela.
- * Devuelve si la ha cerrado.
+ * Cerrar el hilo a mano ya no cierra la actividad. Si aún no había empezado
+ * el bot lo reabre: si no, se quedaría cerrada para siempre con el líder sin
+ * botones. Una actividad en curso se deja como está; el barrido de caducidad
+ * la finaliza al cumplirse su plazo. Las actividades ya cerradas no se tocan:
+ * es el propio bot quien bloquea su hilo al cerrarlas.
+ *
+ * Sin `antes` (al arrancar) cuenta como cerrado cualquier hilo archivado o
+ * bloqueado. Devuelve si lo ha reabierto.
  */
-export async function cerrarSiHiloCerrado(
-  client: Client,
+export async function reabrirSiHiloCerrado(
   a: Actividad,
-  hilo: EstadoHilo,
+  hilo: HiloReabrible,
   antes?: EstadoHilo | null,
 ): Promise<boolean> {
-  if (!esActiva(a) || !hiloCerradoAMano(hilo, antes)) return false;
-  const estado = a.estado === 'en_curso' ? 'finalizada' : 'cancelada';
-  console.log(`[publicar] Hilo de la actividad ${a.id} cerrado en Discord; queda ${estado}.`);
-  await cerrarActividad(client, a, estado, 'Hilo cerrado');
+  if (!esActiva(a) || a.estado === 'en_curso') return false;
+  const cerrado = antes ? hiloCerradoAMano(hilo, antes) : hilo.archived || hilo.locked;
+  if (!cerrado || !hilo.manageable) return false;
+
+  console.log(`[publicar] Hilo de la actividad ${a.id} cerrado en Discord sin empezar; lo reabro.`);
+  const { archived, locked } = hilo;
+  if (archived) await hilo.setArchived(false, 'La actividad sigue abierta').catch(() => undefined);
+  if (locked) await hilo.setLocked(false, 'La actividad sigue abierta').catch(() => undefined);
   return true;
 }
 

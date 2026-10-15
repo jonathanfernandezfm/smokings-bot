@@ -1,10 +1,11 @@
 /**
- * Cierre por tiempo de las actividades en curso.
+ * Cierre por tiempo de las actividades vivas.
  *
- * Una actividad iniciada no puede quedarse viva para siempre: pasadas
- * HORAS_MAXIMAS_ACTIVIDAD desde que se inició, el bot avisa en el hilo con un
- * botón para mantenerla abierta y, si en un minuto nadie lo pulsa, la
- * finaliza. Si el hilo ya estaba cerrado a mano no hay nadie a quien avisar y
+ * Una actividad no puede quedarse viva para siempre: pasadas
+ * HORAS_MAXIMAS_ACTIVIDAD desde que se inició (o, si nunca se inició, desde que
+ * se creó), el bot avisa en el hilo con un botón para mantenerla abierta y, si
+ * en un minuto nadie lo pulsa, la cierra: finalizada si estaba en curso,
+ * cancelada si no llegó a iniciarse. Si el hilo ya estaba cerrado a mano no hay nadie a quien avisar y
  * se finaliza directamente.
  *
  * Igual que los avisos temporales, los plazos van en el almacén y los revisa
@@ -28,15 +29,20 @@ let temporizador: NodeJS.Timeout | null = null;
 
 export type DecisionCaducidad = 'nada' | 'avisar' | 'cerrar';
 
-/** Tiempo que dura una actividad en curso antes de avisar. */
+/** Actividades que todavía no se han cerrado y, por tanto, caducan. */
+export function estaViva(a: Actividad): boolean {
+  return a.estado === 'abierta' || a.estado === 'llena' || a.estado === 'en_curso';
+}
+
+/** Tiempo que dura una actividad viva antes de avisar. */
 export function duracionMaximaMs(): number {
   return config.horasMaximasActividad * 3_600_000;
 }
 
 /**
- * Plazo de la actividad. Las que se iniciaron antes de existir el plazo no lo
- * tienen guardado: cuentan desde que se iniciaron (o, en su defecto, desde que
- * se crearon).
+ * Plazo de la actividad. Sin plazo guardado (las que no se han iniciado ni
+ * mantenido abiertas, o las iniciadas antes de existir el plazo) cuenta desde
+ * que se inició o, en su defecto, desde que se creó.
  */
 export function vencimientoDe(a: Actividad): number {
   return a.vencimientoTs ?? (a.iniciadaTs ?? a.creadaTs) + duracionMaximaMs();
@@ -52,7 +58,7 @@ export function decidirCaducidad(
   ahora: number,
   hiloCerrado: boolean,
 ): DecisionCaducidad {
-  if (a.estado !== 'en_curso') return 'nada';
+  if (!estaViva(a)) return 'nada';
   if (a.avisoCierre) return ahora >= a.avisoCierre.hastaTs ? 'cerrar' : 'nada';
   if (ahora < vencimientoDe(a)) return 'nada';
   return hiloCerrado ? 'cerrar' : 'avisar';
@@ -89,8 +95,11 @@ async function avisar(client: Client, a: Actividad, ahora: number): Promise<bool
 
 async function cerrar(client: Client, a: Actividad): Promise<void> {
   await retirarAvisoCierre(client, a);
-  console.log(`[caducidad] Actividad ${a.id} sin mantener tras el plazo; queda finalizada.`);
-  await cerrarActividad(client, a, 'finalizada', 'Tiempo máximo alcanzado');
+  // La que nunca se inició no llegó a jugarse: se cancela, no se finaliza.
+  const estado = a.estado === 'en_curso' ? 'finalizada' : 'cancelada';
+  const motivo = estado === 'finalizada' ? 'Tiempo máximo alcanzado' : 'Sin iniciar tras el tiempo máximo';
+  console.log(`[caducidad] Actividad ${a.id} sin mantener tras el plazo; queda ${estado}.`);
+  await cerrarActividad(client, a, estado, motivo);
 }
 
 /** Revisa una actividad dentro de su cola, releyéndola por si algo la cambió. */
@@ -112,10 +121,10 @@ function revisar(client: Client, id: string): Promise<void> {
   });
 }
 
-/** Un barrido: revisa todas las actividades en curso. Nunca lanza. */
+/** Un barrido: revisa todas las actividades vivas. Nunca lanza. */
 async function barrer(client: Client): Promise<void> {
-  const enCurso = todas().filter((a) => a.estado === 'en_curso');
-  for (const a of enCurso) {
+  const vivas = todas().filter(estaViva);
+  for (const a of vivas) {
     try {
       await revisar(client, a.id);
     } catch (err) {
@@ -132,7 +141,7 @@ export function iniciarBarridoCaducidad(client: Client): void {
   temporizador.unref?.();
   console.log(
     `[caducidad] Barrido cada ${CADA_MS / 1000}s. ` +
-      `Las actividades en curso se cierran a las ${config.horasMaximasActividad} h.`,
+      `Las actividades se cierran a las ${config.horasMaximasActividad} h sin mantenerlas abiertas.`,
   );
 }
 

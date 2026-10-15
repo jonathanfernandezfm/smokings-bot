@@ -57,7 +57,7 @@ import { lanzarActividad } from '../comandos/actividad.js';
 import { aplicarSplit } from '../comandos/split.js';
 import { parsearCantidad } from '../util/cantidades.js';
 import { conBloqueo } from '../util/cola.js';
-import { duracionMaximaMs, retirarAvisoCierre } from '../core/caducidad.js';
+import { duracionMaximaMs, estaViva, retirarAvisoCierre } from '../core/caducidad.js';
 
 const EFIMERO = { flags: MessageFlags.Ephemeral } as const;
 const SIN_PING = { parse: [] as never[] };
@@ -454,7 +454,9 @@ async function accionIniciar(i: ButtonInteraction, a: Actividad): Promise<void> 
   await i.deferReply(EFIMERO);
   a.estado = 'en_curso';
   // El plazo cuenta desde que se inicia: al cumplirse, el bot avisa y la cierra.
+  // Un aviso pendiente de cuando no estaba iniciada ya no aplica.
   a.vencimientoTs = Date.now() + duracionMaximaMs();
+  await retirarAvisoCierre(i.client, a);
   guardarActividad(a);
   await refrescar(i.client, a);
 
@@ -480,7 +482,7 @@ async function accionIniciar(i: ButtonInteraction, a: Actividad): Promise<void> 
 
 /** Botón del aviso de cierre por tiempo: alarga el plazo y quita el aviso. */
 async function accionMantener(i: ButtonInteraction, a: Actividad): Promise<void> {
-  if (a.estado !== 'en_curso' || !a.avisoCierre) {
+  if (!estaViva(a) || !a.avisoCierre) {
     await responder(i, 'Ya no hace falta.');
     return;
   }

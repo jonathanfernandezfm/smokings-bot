@@ -209,8 +209,9 @@ export interface Actividad {
   /** Momento en que se pulsó ▶️ Iniciar: principio de la ventana de sesión. */
   iniciadaTs?: number;
   /**
-   * Cuándo vence una actividad en curso: llegado este instante el bot avisa en
-   * el hilo y, si nadie la mantiene abierta, la finaliza. Se fija al iniciar.
+   * Cuándo vence la actividad: llegado este instante el bot avisa en el hilo y,
+   * si nadie la mantiene abierta, la cierra. Se fija al iniciar y al mantenerla
+   * abierta; sin él, cuenta desde que se creó.
    */
   vencimientoTs?: number;
   /** Aviso de cierre publicado en el hilo y hasta cuándo se espera respuesta. */

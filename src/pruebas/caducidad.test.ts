@@ -58,9 +58,24 @@ describe('decidirCaducidad', () => {
     assert.equal(decidirCaducidad(a, T0 + 4 * HORA, false), 'avisar');
   });
 
-  it('ignora las actividades que no están en curso', () => {
+  it('las que no se han iniciado cuentan desde que se crearon', () => {
+    for (const estado of ['abierta', 'llena'] as const) {
+      const a = enCurso({ estado, iniciadaTs: undefined });
+      assert.equal(decidirCaducidad(a, T0 + 4 * HORA - 1, false), 'nada', estado);
+      assert.equal(decidirCaducidad(a, T0 + 4 * HORA, false), 'avisar', estado);
+      assert.equal(decidirCaducidad(a, T0 + 4 * HORA, true), 'cerrar', estado);
+    }
+  });
+
+  it('una sin iniciar mantenida abierta usa su nuevo plazo', () => {
+    const a = enCurso({ estado: 'abierta', iniciadaTs: undefined, vencimientoTs: T0 + 8 * HORA });
+    assert.equal(decidirCaducidad(a, T0 + 8 * HORA - 1, false), 'nada');
+    assert.equal(decidirCaducidad(a, T0 + 8 * HORA, false), 'avisar');
+  });
+
+  it('ignora las actividades ya cerradas', () => {
     const tarde = T0 + 100 * HORA;
-    for (const estado of ['abierta', 'llena', 'finalizada', 'cancelada'] as const) {
+    for (const estado of ['finalizada', 'cancelada'] as const) {
       assert.equal(decidirCaducidad(enCurso({ estado }), tarde, true), 'nada', estado);
     }
   });

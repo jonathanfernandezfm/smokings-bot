@@ -588,7 +588,9 @@ async function accionGestionPuesto(
   usuarioId: string,
 ): Promise<void> {
   await i.deferReply(EFIMERO);
-  const r = unirse(a, usuarioId, i.values[0]!);
+  // `forzar`: el líder coloca a mano, así que la reserva genérica de FILL no
+  // le bloquea la plaza; solo le frena que el puesto esté completo.
+  const r = unirse(a, usuarioId, i.values[0]!, { forzar: true });
   if (!r.ok) {
     await i.editReply(`❌ ${r.motivo}`);
     return;

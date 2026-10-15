@@ -9,6 +9,7 @@ import {
   crearActividad,
   esperando,
   estaLlena,
+  estaEnCola,
   estaEnFill,
   plazasOcupadas,
   promocionarCola,
@@ -182,6 +183,33 @@ describe('FILL y COLA son cosas distintas', () => {
     assert.equal(r.ok && r.tipo, 'puesto');
     assert.equal(puestoDe(a, 'u3')?.id, 'dps');
     assert.deepEqual(a.fill, []);
+  });
+
+  it('el líder puede colocar a mano en una plaza que FILL tenía reservada', () => {
+    const a = nueva();
+    unirse(a, 'u1', 'caller');
+    unirse(a, 'u2', 'dps');
+    unirse(a, 'u3', 'dps');
+    unirse(a, 'u4', 'fill');
+    unirse(a, 'u5', 'caller'); // caller lleno -> COLA de caller
+    salir(a, 'u1'); // queda un hueco, pero la reserva de FILL lo cubre
+
+    const r = unirse(a, 'u5', 'caller', { forzar: true });
+
+    assert.equal(r.ok && r.tipo, 'puesto');
+    assert.equal(puestoDe(a, 'u5')?.id, 'caller');
+    assert.equal(estaEnCola(a, 'u5'), false);
+    assert.deepEqual(a.fill, ['u4']);
+  });
+
+  it('colocar a mano respeta el cupo del puesto', () => {
+    const a = nueva();
+    unirse(a, 'u1', 'caller'); // caller es de cupo 1 y queda completo
+
+    const r = unirse(a, 'u2', 'caller', { forzar: true });
+
+    assert.equal(r.ok && r.tipo, 'cola');
+    assert.equal(puestoDe(a, 'u2'), undefined);
   });
 
   it('ceder el turno te manda al final de tu propia lista', () => {

@@ -31,6 +31,15 @@ automáticamente: el líder elige su puesto desde **Gestionar party**.
 Cuando haya más plazas libres que personas en `FILL`, el exceso sí se puede
 ofrecer a la cola específica del puesto.
 
+## Colocación manual del líder
+
+La reserva frena a quien se apunta solo y al ofrecimiento automático del hueco,
+no al líder. Desde **Gestionar party**, asignar un puesto a alguien ignora la
+reserva genérica de `FILL`: decidir quién se queda esa plaza es exactamente lo
+que el líder está haciendo. El cupo del puesto sí se respeta, así que si el
+puesto está completo la persona sigue yendo a su `COLA`. El filler desplazado
+permanece en `FILL` esperando la siguiente plaza.
+
 ## Estado y avisos
 
 La party se considera llena cuando `titulares + FILL` alcanza el cupo total.
@@ -57,3 +66,5 @@ Las pruebas cubrirán:
 4. Sí se ofrece a la cola cuando sobran huecos después de cubrir `FILL`.
 5. Asignar al filler a un puesto mantiene la ocupación efectiva y lo elimina de
    `FILL`.
+6. El líder puede colocar a mano a alguien de la `COLA` en una plaza reservada
+   por `FILL`, pero no por encima del cupo del puesto.

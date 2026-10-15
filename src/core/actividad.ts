@@ -176,6 +176,12 @@ export interface OpcionesUnion {
    * invitados): aunque el puesto tenga hueco, va a la COLA de ese puesto.
    */
   soloEspera?: boolean;
+  /**
+   * Colocación manual del líder desde "Gestionar party": ignora la reserva
+   * genérica de FILL, porque decidir quién se queda esa plaza es justo lo que
+   * el líder está haciendo. El cupo del puesto sí se sigue respetando.
+   */
+  forzar?: boolean;
 }
 
 /** Quita al usuario de su puesto, de FILL y de la COLA. Devuelve de dónde salió. */
@@ -209,7 +215,8 @@ export function quitar(a: Actividad, usuarioId: string): string | undefined {
  *
  * - `'fill'` → lista FILL (juega cualquier rol), sin límite y en cualquier momento.
  * - un puesto con hueco y plaza no reservada → lo ocupa, salvo `soloEspera`.
- * - un puesto completo o cuya plaza está reservada → entra en la COLA.
+ * - un puesto completo o cuya plaza está reservada → entra en la COLA, salvo
+ *   que `forzar` levante la reserva de FILL (colocación manual del líder).
  */
 export function unirse(
   a: Actividad,
@@ -238,7 +245,7 @@ export function unirse(
   // el motivo que seguirá siendo cierto después de pingear a invitados.
   const lleno =
     p.ocupantes.length >= p.cupo ||
-    plazasComprometidas(a, usuarioId) >= plazasTotales(a);
+    (!opciones.forzar && plazasComprometidas(a, usuarioId) >= plazasTotales(a));
   if (lleno || opciones.soloEspera) {
     const yaEsperaba = a.cola.find((e) => e.usuarioId === usuarioId);
     if (yaEsperaba?.puestoId === p.id) {

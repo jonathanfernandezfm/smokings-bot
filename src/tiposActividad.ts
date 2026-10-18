@@ -28,7 +28,7 @@ export const TIPO_CUSTOM: TipoActividad = {
   etiquetas: { ...ETIQUETAS_POR_DEFECTO },
   infoAbajo: false,
   pingInvitadoInicial: false,
-  campos: { hora: 'AHORA', lugar: '', build: '', montura: '130%+', info: '' },
+  campos: { hora: 'AHORA', lugar: '', build: '', montura: '130%+ (🚫 Lobo gris prohibido)', info: '' },
   puestos: [{ id: 'party', nombre: 'PARTY', emoji: '🔹', cupo: 10 }],
 };
 

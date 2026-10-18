@@ -92,6 +92,26 @@ async function cerrarHilo(hilo: ThreadChannel, motivo: string): Promise<void> {
   }
 }
 
+/**
+ * Espera entre cerrar una actividad y borrar su hilo. Borrarlo en el mismo
+ * instante en que se bloquea y se borra su mensaje puede chocar con esas
+ * operaciones todavía en vuelo en Discord.
+ */
+const ESPERA_BORRADO_HILO_MS = 5_000;
+
+/**
+ * Borra el hilo pasado ESPERA_BORRADO_HILO_MS, sin bloquear a quien cierra la
+ * actividad. Si el bot se reinicia antes, el hilo se queda bloqueado.
+ */
+function programarBorradoHilo(hilo: ThreadChannel, motivo: string): void {
+  setTimeout(() => {
+    hilo.delete(motivo).catch((err) => {
+      if (esErrorDeRecursoBorrado(err)) return;
+      console.error(`[publicar] No he podido borrar el hilo ${hilo.id}:`, err);
+    });
+  }, ESPERA_BORRADO_HILO_MS).unref();
+}
+
 type EstadoHilo = Pick<
   ThreadChannel,
   'archived' | 'locked' | 'archiveTimestamp' | 'autoArchiveDuration' | 'lastMessageId' | 'createdTimestamp'
@@ -395,8 +415,8 @@ function abrirRecogida(a: Actividad): boolean {
  * del canal —y con él su hilo— para que la lista de actividades solo tenga las
  * vivas; el resumen queda en el canal de historial. Si no hay historial donde
  * dejarlo (o BORRAR_AL_CERRAR está apagado), el mensaje se queda en su sitio
- * marcado como cerrado. En cualquier caso el hilo acaba cerrado: o desaparece
- * con el mensaje, o se bloquea (y archiva) para que nadie siga escribiendo.
+ * marcado como cerrado. En cualquier caso el hilo acaba cerrado: o se bloquea y
+ * se borra al rato, o se bloquea (y archiva) para que nadie siga escribiendo.
  */
 export async function cerrarActividad(
   client: Client,
@@ -427,15 +447,14 @@ export async function cerrarActividad(
   const mensaje = await obtenerMensajePrincipal(client, a);
 
   if (quiereBorrar && enHistorial) {
-    // Borrar el mensaje se lleva por delante su hilo: no hace falta cerrarlo
-    // ni limpiar el panel.
-    const borrado = mensaje ? await mensaje.delete().then(() => true, () => false) : false;
-    // Si el mensaje ya no estaba o no he podido borrarlo, el hilo puede seguir
-    // vivo sin actividad detrás: lo cierro a mano.
-    if (!borrado) {
-      const huerfano = await obtenerHilo(client, a).catch(() => null);
-      if (huerfano) await cerrarHilo(huerfano, `Actividad ${estado}`);
-    }
+    // Borrar el mensaje NO borra su hilo: Discord lo deja huérfano y abierto.
+    // Primero se cierra todo (hilo bloqueado y mensaje borrado) y el hilo se
+    // borra al rato. Si el borrado falla, al menos queda bloqueado.
+    const motivoHilo = `Actividad ${estado}`;
+    const hilo = await obtenerHilo(client, a).catch(() => null);
+    if (hilo) await cerrarHilo(hilo, motivoHilo);
+    if (mensaje) await mensaje.delete().catch(() => undefined);
+    if (hilo) programarBorradoHilo(hilo, motivoHilo);
     // Si se abre la recogida, la actividad se queda un rato más en el almacén
     // para poder pillar los kills que la API todavía no ha publicado.
     if (!abrirRecogida(a)) borrarActividad(a.id);

@@ -135,6 +135,11 @@ otras 4 horas. Si en un minuto nadie lo pulsa, la actividad se finaliza sola.
 Lo mismo vale para una actividad que nunca se inicia: a las **4 horas** de
 crearla el bot avisa con el mismo botón y, si nadie lo pulsa, la cancela.
 
+Para actividades programadas con antelación, el líder (o un oficial) puede
+apagar este cierre por tiempo con el botón **⏳ Auto-cierre: Sí/No** del panel
+del hilo. Apagado, el bot ni avisa ni la cierra; al volver a encenderlo, el
+plazo de 4 horas cuenta de nuevo desde ese momento.
+
 Cerrar o archivar el hilo a mano **no cierra la actividad**. Si aún no había
 empezado, el bot reabre el hilo; si está en curso se queda así y se finaliza al
 cumplirse el plazo, sin aviso.

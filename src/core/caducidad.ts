@@ -8,6 +8,9 @@
  * cancelada si no llegó a iniciarse. Si el hilo ya estaba cerrado a mano no hay nadie a quien avisar y
  * se finaliza directamente.
  *
+ * El líder puede apagar el cierre por tiempo de una actividad concreta
+ * (`sinCaducidad`), p. ej. una programada con días de antelación.
+ *
  * Igual que los avisos temporales, los plazos van en el almacén y los revisa
  * un barrido periódico, así que sobreviven a un reinicio.
  */
@@ -58,7 +61,7 @@ export function decidirCaducidad(
   ahora: number,
   hiloCerrado: boolean,
 ): DecisionCaducidad {
-  if (!estaViva(a)) return 'nada';
+  if (!estaViva(a) || a.sinCaducidad) return 'nada';
   if (a.avisoCierre) return ahora >= a.avisoCierre.hastaTs ? 'cerrar' : 'nada';
   if (ahora < vencimientoDe(a)) return 'nada';
   return hiloCerrado ? 'cerrar' : 'avisar';

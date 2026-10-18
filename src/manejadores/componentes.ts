@@ -207,6 +207,8 @@ async function despachar(
       return accionCerrar(interaccion as ButtonInteraction, a, 'finalizada');
     case 'cancelar':
       return accionCerrar(interaccion as ButtonInteraction, a, 'cancelada');
+    case 'caducidad':
+      return accionCaducidad(interaccion as ButtonInteraction, a);
 
     // --- Gestión manual ---
     case 'g_asignar':
@@ -497,6 +499,43 @@ async function accionMantener(i: ButtonInteraction, a: Actividad): Promise<void>
     allowedMentions: SIN_PING,
   }).catch(() => undefined);
   await i.editReply(`✅ Actividad mantenida abierta ${horas} horas más.`);
+}
+
+/**
+ * Botón del líder que apaga o enciende el cierre por tiempo de esta actividad.
+ * Al apagarlo se quita el aviso pendiente; al encenderlo el plazo vuelve a
+ * contar desde ahora para que no salte el aviso al instante.
+ */
+async function accionCaducidad(i: ButtonInteraction, a: Actividad): Promise<void> {
+  if (!estaViva(a)) {
+    await responder(i, '⚠️ Esta actividad ya está cerrada.');
+    return;
+  }
+  await i.deferReply(EFIMERO);
+
+  const horas = config.horasMaximasActividad;
+  const apagar = !a.sinCaducidad;
+  if (apagar) {
+    a.sinCaducidad = true;
+    await retirarAvisoCierre(i.client, a);
+  } else {
+    a.sinCaducidad = undefined;
+    a.vencimientoTs = Date.now() + duracionMaximaMs();
+  }
+  guardarActividad(a);
+  await refrescar(i.client, a);
+
+  await enviarAlHilo(i.client, a, {
+    content: apagar
+      ? `⏳ <@${i.user.id}> ha desactivado el cierre automático de esta actividad.`
+      : `⏳ <@${i.user.id}> ha reactivado el cierre automático: se cerrará en ${horas} h si nadie la mantiene abierta.`,
+    allowedMentions: SIN_PING,
+  }).catch(() => undefined);
+  await i.editReply(
+    apagar
+      ? '✅ Cierre automático desactivado: esta actividad no se cerrará por tiempo.'
+      : `✅ Cierre automático activado: avisaré dentro de ${horas} horas.`,
+  );
 }
 
 async function accionCerrar(

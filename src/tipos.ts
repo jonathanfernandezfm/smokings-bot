@@ -216,6 +216,11 @@ export interface Actividad {
   vencimientoTs?: number;
   /** Aviso de cierre publicado en el hilo y hasta cuándo se espera respuesta. */
   avisoCierre?: { mensajeId: string; hastaTs: number };
+  /**
+   * El líder ha apagado el cierre por tiempo: el barrido no avisa ni la cierra.
+   * Sin él (o a false) se cierra por tiempo como siempre.
+   */
+  sinCaducidad?: boolean;
   cerradaTs?: number;
   /** Kills y muertes registrados mientras la actividad estuvo en curso. */
   killboard?: Killboard;

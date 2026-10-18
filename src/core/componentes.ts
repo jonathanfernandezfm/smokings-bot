@@ -101,7 +101,16 @@ export function filasAdmin(a: Actividad): ActionRowBuilder<ButtonBuilder>[] {
       .setStyle(ButtonStyle.Danger),
   );
 
-  return [fila1, fila2];
+  // Las dos filas de arriba ya tienen los 5 botones que admite Discord.
+  const fila3 = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder()
+      .setCustomId(cid('caducidad', a.id))
+      .setLabel(a.sinCaducidad ? 'Auto-cierre: No' : 'Auto-cierre: Sí')
+      .setEmoji('⏳')
+      .setStyle(a.sinCaducidad ? ButtonStyle.Secondary : ButtonStyle.Primary),
+  );
+
+  return [fila1, fila2, fila3];
 }
 
 // ---------------------------------------------------------------------------

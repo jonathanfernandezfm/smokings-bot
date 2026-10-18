@@ -73,6 +73,24 @@ describe('decidirCaducidad', () => {
     assert.equal(decidirCaducidad(a, T0 + 8 * HORA, false), 'avisar');
   });
 
+  it('con el auto-cierre apagado no avisa ni cierra', () => {
+    const tarde = T0 + 100 * HORA;
+    const a = enCurso({ vencimientoTs: T0 + 4 * HORA, sinCaducidad: true });
+    assert.equal(decidirCaducidad(a, tarde, false), 'nada');
+    assert.equal(decidirCaducidad(a, tarde, true), 'nada');
+  });
+
+  it('con el auto-cierre apagado ignora un aviso pendiente', () => {
+    const hastaTs = T0 + 4 * HORA + GRACIA_MS;
+    const a = enCurso({ avisoCierre: { mensajeId: 'm', hastaTs }, sinCaducidad: true });
+    assert.equal(decidirCaducidad(a, hastaTs, false), 'nada');
+  });
+
+  it('sinCaducidad a false se comporta como si no estuviera', () => {
+    const a = enCurso({ vencimientoTs: T0 + 4 * HORA, sinCaducidad: false });
+    assert.equal(decidirCaducidad(a, T0 + 4 * HORA, false), 'avisar');
+  });
+
   it('ignora las actividades ya cerradas', () => {
     const tarde = T0 + 100 * HORA;
     for (const estado of ['finalizada', 'cancelada'] as const) {

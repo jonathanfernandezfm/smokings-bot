@@ -22,10 +22,10 @@
       },
       "puestos": [
         { "id": "caller", "nombre": "CALLER", "emoji": "👑", "cupo": 1, "descripcion": "Dirige la party" },
-        { "id": "healer", "nombre": "HEALER", "emoji": "☄️", "cupo": 1, "descripcion": "Curas" },
+        { "id": "healer", "nombre": "HEALER", "emoji": "🟢", "cupo": 1, "descripcion": "Curas" },
         { "id": "stopper", "nombre": "STOPPER", "emoji": "⛓️", "cupo": 2, "descripcion": "Control / parada" },
-        { "id": "corta_cura", "nombre": "CORTA CURA", "emoji": "🩸", "cupo": 1, "descripcion": "Reduce curación enemiga" },
-        { "id": "dps_r", "nombre": "DPS R", "emoji": "🏹", "cupo": 2, "descripcion": "Daño a rango" }
+        { "id": "corta_cura", "nombre": "CORTA CURA", "emoji": "⚪", "cupo": 1, "descripcion": "Reduce curación enemiga" },
+        { "id": "dps_r", "nombre": "DPS R", "emoji": "🟠", "cupo": 2, "descripcion": "Daño a rango" }
       ]
     },
     {
@@ -44,12 +44,12 @@
       },
       "puestos": [
         { "id": "caller", "nombre": "CALLER", "emoji": "👑", "cupo": 1, "descripcion": "Dirige la party" },
-        { "id": "healer", "nombre": "HEALER", "emoji": "☄️", "cupo": 1, "descripcion": "Curas" },
-        { "id": "soporte", "nombre": "SOPORTE", "emoji": "🔮", "cupo": 1, "descripcion": "Enigmático / utilidad" },
-        { "id": "corta_curas", "nombre": "CORTA CURAS", "emoji": "🩸", "cupo": 1, "descripcion": "Reduce curación enemiga" },
-        { "id": "dps_ejecutor", "nombre": "DPS EJECUTOR", "emoji": "☠️", "cupo": 1, "descripcion": "Remate del objetivo" },
-        { "id": "dps_rango", "nombre": "DPS RANGO", "emoji": "🏹", "cupo": 1, "descripcion": "Daño a distancia" },
-        { "id": "dps_aoe", "nombre": "DPS AOE", "emoji": "🪄", "cupo": 1, "descripcion": "Daño en área" }
+        { "id": "healer", "nombre": "HEALER", "emoji": "🟢", "cupo": 1, "descripcion": "Curas" },
+        { "id": "soporte", "nombre": "SOPORTE", "emoji": "🟡", "cupo": 1, "descripcion": "Enigmático / utilidad" },
+        { "id": "corta_curas", "nombre": "CORTA CURAS", "emoji": "⚪", "cupo": 1, "descripcion": "Reduce curación enemiga" },
+        { "id": "dps_ejecutor", "nombre": "DPS EJECUTOR", "emoji": "🔵", "cupo": 1, "descripcion": "Remate del objetivo" },
+        { "id": "dps_rango", "nombre": "DPS RANGO", "emoji": "🟠", "cupo": 1, "descripcion": "Daño a distancia" },
+        { "id": "dps_aoe", "nombre": "DPS AOE", "emoji": "🔴", "cupo": 1, "descripcion": "Daño en área" }
       ]
     },
     {
@@ -68,8 +68,8 @@
       },
       "puestos": [
         { "id": "caller", "nombre": "CALLER", "emoji": "👑", "cupo": 1, "descripcion": "Dirige la party" },
-        { "id": "healer", "nombre": "HEALER", "emoji": "☄️", "cupo": 1, "descripcion": "Curas" },
-        { "id": "soporte", "nombre": "SOPORTE", "emoji": "🔮", "cupo": 1, "descripcion": "Control / utilidad" },
+        { "id": "healer", "nombre": "HEALER", "emoji": "🟢", "cupo": 1, "descripcion": "Curas" },
+        { "id": "soporte", "nombre": "SOPORTE", "emoji": "🟡", "cupo": 1, "descripcion": "Control / utilidad" },
         { "id": "dps", "nombre": "DPS", "emoji": "🗡️", "cupo": 4, "descripcion": "Daño" }
       ]
     },
@@ -90,13 +90,13 @@
       },
       "puestos": [
         { "id": "tank", "nombre": "TANK", "emoji": "🛡️", "cupo": 1, "descripcion": "Aguanta y agrupa" },
-        { "id": "healer_principal", "nombre": "HEALER PRINCIPAL", "emoji": "☄️", "cupo": 1, "descripcion": "Curas principales" },
-        { "id": "healer_party", "nombre": "HEALER PARTY", "emoji": "☄️", "cupo": 1, "descripcion": "Curas de grupo" },
+        { "id": "healer_principal", "nombre": "HEALER PRINCIPAL", "emoji": "🟢", "cupo": 1, "descripcion": "Curas principales" },
+        { "id": "healer_party", "nombre": "HEALER PARTY", "emoji": "🟢", "cupo": 1, "descripcion": "Curas de grupo" },
         { "id": "putre", "nombre": "PUTRE", "emoji": "☠️", "cupo": 1, "descripcion": "Putrefacto" },
         { "id": "enigmatico", "nombre": "ENIGMÁTICO", "emoji": "🔮", "cupo": 1, "descripcion": "Bastón enigmático" },
         { "id": "dps_guardian", "nombre": "DPS (GUARDIAN)", "emoji": "🗡️", "cupo": 3, "descripcion": "Daño guardián" },
         { "id": "dps_mana", "nombre": "DPS (MANA)", "emoji": "🗡️", "cupo": 2, "descripcion": "Daño maná" },
-        { "id": "ag_healer_party", "nombre": "HEALER PARTY", "emoji": "☄️", "cupo": 1, "grupo": "AGREGADOS", "descripcion": "Curas de grupo (agregados)" },
+        { "id": "ag_healer_party", "nombre": "HEALER PARTY", "emoji": "🟢", "cupo": 1, "grupo": "AGREGADOS", "descripcion": "Curas de grupo (agregados)" },
         { "id": "ag_dps_guardian", "nombre": "DPS (GUARDIAN)", "emoji": "🗡️", "cupo": 3, "grupo": "AGREGADOS", "descripcion": "Daño guardián (agregados)" },
         { "id": "ag_dps_mana", "nombre": "DPS (MANA)", "emoji": "🗡️", "cupo": 2, "grupo": "AGREGADOS", "descripcion": "Daño maná (agregados)" }
       ]
@@ -116,7 +116,7 @@
         "info": ""
       },
       "puestos": [
-        { "id": "healer", "nombre": "HEALER", "emoji": "☄️", "cupo": 1, "descripcion": "Curas" },
+        { "id": "healer", "nombre": "HEALER", "emoji": "🟢", "cupo": 1, "descripcion": "Curas" },
         { "id": "dps", "nombre": "DPS", "emoji": "🗡️", "cupo": 4, "descripcion": "Daño" }
       ]
     },
@@ -136,7 +136,7 @@
       },
       "puestos": [
         { "id": "tank", "nombre": "TANK", "emoji": "🛡️", "cupo": 1, "descripcion": "Aguanta y agrupa" },
-        { "id": "healer", "nombre": "HEALER", "emoji": "☄️", "cupo": 1, "descripcion": "Curas" },
+        { "id": "healer", "nombre": "HEALER", "emoji": "🟢", "cupo": 1, "descripcion": "Curas" },
         { "id": "dps", "nombre": "DPS", "emoji": "🗡️", "cupo": 2, "descripcion": "Daño" }
       ]
     },
@@ -158,7 +158,7 @@
       },
       "puestos": [
         { "id": "tank", "nombre": "TANK", "emoji": "🛡️", "cupo": 1, "descripcion": "Aguanta y agrupa" },
-        { "id": "healer", "nombre": "HEALER", "emoji": "☄️", "cupo": 1, "descripcion": "Curas" },
+        { "id": "healer", "nombre": "HEALER", "emoji": "🟢", "cupo": 1, "descripcion": "Curas" },
         { "id": "shadow_caller", "nombre": "SHADOW CALLER", "emoji": "☠️", "cupo": 1, "descripcion": "Llamada de sombras" },
         { "id": "dps", "nombre": "DPS", "emoji": "🗡️", "cupo": 2, "descripcion": "Daño" }
       ]
@@ -179,7 +179,7 @@
       },
       "puestos": [
         { "id": "caller", "nombre": "CALLER", "emoji": "👑", "cupo": 1, "descripcion": "Dirige la party" },
-        { "id": "healer", "nombre": "HEALER", "emoji": "☄️", "cupo": 1, "descripcion": "Curas" },
+        { "id": "healer", "nombre": "HEALER", "emoji": "🟢", "cupo": 1, "descripcion": "Curas" },
         { "id": "dps", "nombre": "DPS", "emoji": "🗡️", "cupo": 3, "descripcion": "Daño" }
       ]
     },
@@ -199,12 +199,12 @@
       },
       "puestos": [
         { "id": "caller", "nombre": "CALLER", "emoji": "👑", "cupo": 1, "descripcion": "Dirige la party" },
-        { "id": "healer", "nombre": "HEALER", "emoji": "☄️", "cupo": 1, "descripcion": "Curas" },
-        { "id": "soporte", "nombre": "SOPORTE", "emoji": "🔮", "cupo": 1, "descripcion": "Enigmático / utilidad" },
-        { "id": "corta_curas", "nombre": "CORTA CURAS", "emoji": "🩸", "cupo": 1, "descripcion": "Reduce curación enemiga" },
-        { "id": "dps_ejecutor", "nombre": "DPS EJECUTOR", "emoji": "☠️", "cupo": 1, "descripcion": "Remate del objetivo" },
-        { "id": "dps_rango", "nombre": "DPS RANGO", "emoji": "🏹", "cupo": 1, "descripcion": "Daño a distancia" },
-        { "id": "dps_aoe", "nombre": "DPS AOE", "emoji": "🪄", "cupo": 1, "descripcion": "Daño en área" }
+        { "id": "healer", "nombre": "HEALER", "emoji": "🟢", "cupo": 1, "descripcion": "Curas" },
+        { "id": "soporte", "nombre": "SOPORTE", "emoji": "🟡", "cupo": 1, "descripcion": "Enigmático / utilidad" },
+        { "id": "corta_curas", "nombre": "CORTA CURAS", "emoji": "⚪", "cupo": 1, "descripcion": "Reduce curación enemiga" },
+        { "id": "dps_ejecutor", "nombre": "DPS EJECUTOR", "emoji": "🔵", "cupo": 1, "descripcion": "Remate del objetivo" },
+        { "id": "dps_rango", "nombre": "DPS RANGO", "emoji": "🟠", "cupo": 1, "descripcion": "Daño a distancia" },
+        { "id": "dps_aoe", "nombre": "DPS AOE", "emoji": "🔴", "cupo": 1, "descripcion": "Daño en área" }
       ]
     },
     {
@@ -222,7 +222,7 @@
         "info": ""
       },
       "puestos": [
-        { "id": "healer", "nombre": "HEALER", "emoji": "☄️", "cupo": 1, "descripcion": "Curas" },
+        { "id": "healer", "nombre": "HEALER", "emoji": "🟢", "cupo": 1, "descripcion": "Curas" },
         { "id": "dps", "nombre": "DPS", "emoji": "🗡️", "cupo": 2, "descripcion": "Daño" }
       ]
     }

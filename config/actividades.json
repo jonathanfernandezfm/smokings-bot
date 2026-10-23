@@ -225,6 +225,27 @@
         { "id": "healer", "nombre": "HEALER", "emoji": "🟢", "cupo": 1, "descripcion": "Curas" },
         { "id": "dps", "nombre": "DPS", "emoji": "🗡️", "cupo": 2, "descripcion": "Daño" }
       ]
+    },
+    {
+      "id": "Dorados5",
+      "nombre": "Dorados de 5 PVE",
+      "emoji": "🥊",
+      "titulo": "/////////Dorados🥊de 5/////////",
+      "descripcion": "Loot Split si hay alguna kill.",
+      "pingInvitadoInicial": false,
+      "campos": {
+        "hora": "AHORA o cuando se llene",
+        "lugar": "BRECILIEN",
+        "build": "1500 IP",
+        "montura": "Caballo t6 min",
+        "info": ""
+      },
+      "puestos": [
+        { "id": "tanke", "nombre": "TANKE", "emoji": "👑", "cupo": 1, "descripcion": "" },
+        { "id": "healer", "nombre": "HEALER", "emoji": "🟢", "cupo": 1, "descripcion": "" },
+        { "id": "sc", "nombre": "ShadowCaller", "emoji": "🟡", "cupo": 1, "descripcion": "tela dps" },
+        { "id": "mp", "nombre": "MP", "emoji": "⚪", "cupo": 2, "descripcion": "MP" }
+      ]
     }
   ]
 }

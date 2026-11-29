@@ -1,5 +1,8 @@
 # SmoKings Bot 🚬
 
+![Discord bot](https://img.shields.io/badge/Discord_bot-5865F2?style=flat-square)
+![2026](https://img.shields.io/badge/2026-6e7781?style=flat-square)
+
 Bot de Discord que automatiza el flujo de actividades de la guild de **Albion Online**:
 publicar la convocatoria, abrir el hilo, que la gente se apunte sola con botones,
 gestionar FILL y la cola de espera, y registrar los loot splits.
